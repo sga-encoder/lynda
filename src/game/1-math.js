@@ -262,6 +262,17 @@ class SemejantesCard extends Card {
     }
     return normalize(replaceAt(root, base, new Add(out)));
   }
+  /** Todos los términos que se pueden arrastrar (los de cualquier suma). */
+  terminosPar(root){ return [...walk(root)].filter(([n]) => n instanceof Add).flatMap(([n, p]) => n.terms.flatMap((t, i) => likeKey(t) ? [[...p, i]] : [])); }
+  /** Junta el término `a` sobre el `b` (queda donde estaba `b`); null si no son semejantes o están en sumas distintas. */
+  juntarPar(root, a, b){
+    const pa = a.slice(0, -1); if (pa.join('.') !== b.slice(0, -1).join('.') || a.at(-1) === b.at(-1)) return null;
+    const add = nodeAt(root, pa), ta = add.terms[a.at(-1)], tb = add.terms[b.at(-1)], k = likeKey(ta);
+    if (!k || k !== likeKey(tb)) return null;
+    const hacer = q => k === 'x' ? (q.isZero ? new Num(0) : q.isOne ? new X() : new Mul(q, new X())) : new Num(q), suma = coefOf(ta).add(coefOf(tb));
+    const out = []; add.terms.forEach((t, i) => { if (i === a.at(-1)) return; if (i === b.at(-1)){ if (!suma.isZero) out.push(hacer(suma)); return; } out.push(t); });
+    return {raiz:normalize(replaceAt(root, pa, out.length ? new Add(out) : new Num(0))), suma, hacer};
+  }
 }
 class MoverCard extends Card {
   constructor(){ super({id:'mover', name:'Pasar al otro lado', icon:'↔️', desc:'Lo que suma pasa restando', formula:String.raw`a+b=c\Rightarrow a=c-b`, modes:['eq']}); }
@@ -368,6 +379,15 @@ const PROBLEM_TYPES = [
   new ProblemType({id:'dist', name:'Ecuaciones k(ax + b) = c', mode:'eq', needs:['f-multdiv-', 'f-lineales-'], tier:3,
     make: r => { const x0 = r.nonZero(-7, 7), k = r.pick([2,3,4,5,-2,-3]), a = r.int(1, 4), b = r.nonZero(-6, 6);
       return new Eq(new Mul(k, new Add([mx(a, new X()), new Num(b)])), new Num(k * (a * x0 + b))); }}),
+  // Simplificaciones cada vez más largas: más sumas y restas, paréntesis restando y dos distributivas
+  new ProblemType({id:'simp3', name:'Simplificar: sumas y restas', mode:'expr', needs:['f-lineales-'], tier:2,
+    make: r => normalize(new Add(r.shuffle([...[0, 1, 2].map(() => mx(r.nonZero(-9, 9), new X())), ...[0, 1, 2].map(() => new Num(r.nonZero(-12, 12)))])))}),
+  new ProblemType({id:'simp4', name:'Simplificar: restar un paréntesis', mode:'expr', needs:['f-multdiv-'], tier:3,
+    make: r => { const par = new Mul(r.pick([-1, -1, -2, -3]), new Add([mx(r.nonZero(-6, 6), new X()), new Num(r.nonZero(-9, 9))]));
+      return normalize(new Add([mx(r.nonZero(-7, 7), new X()), new Num(r.nonZero(-9, 9)), par, ...(r.next() < 0.5 ? [mx(r.nonZero(-5, 5), new X())] : [new Num(r.nonZero(-9, 9))])])); }}),
+  new ProblemType({id:'simp5', name:'Simplificar con dos distributivas', mode:'expr', needs:['f-multdiv-', 'f-lineales-'], tier:3,
+    make: r => { const p = () => new Add([mx(r.int(1, 5), new X()), new Num(r.nonZero(-7, 7))]);
+      return normalize(new Add([new Mul(r.pick([2, 3, 4, 5]), p()), new Mul(r.pick([-1, -2, -3, -4]), p()), mx(r.nonZero(-6, 6), new X()), new Num(r.nonZero(-9, 9))])); }}),
 ];
 
 class ProblemFactory {

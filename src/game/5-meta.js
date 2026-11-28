@@ -29,6 +29,7 @@ const ARMA_ENEMIGA = {acido:'🟢 Ácido', laser:'🔴 Láser', rayo:'🟣 Rayo 
 const ETIQUETA_STAT = {dmg:'Daño', cd:'Recarga (s)', costo:'Costo ⚡', area:'Radio', saltos:'Saltos', vel:'Velocidad', energia:'Energía ×', vida:'Vida base +', regen:'Regenera /s',
   lentitud:'Velocidad enemiga ×', soldados:'Soldados +', reclutar:'Reclutar ×', perforacion:'Perforación', ventana:'Segundos de rapidez +', vidaSoldado:'Vida de soldado +', curar:'Curación /s'};
 const EJEMPLO_CARTA = {
+  'f-seme':['x^{2}+2x+3x+6', 'x^{2}+5x+6'], 'n-seme':['x^{2}+2x+3x+6', 'x^{2}+5x+6'], 'n-dist':['3(x+2)', '3x+6'], 'n-binom':['(x+2)(x+3)', 'x^{2}+3x+2x+6'], 'n-cuad':['(x+3)^{2}', 'x^{2}+6x+9'], 'n-sumdif':['(x+3)(x-3)', 'x^{2}-9'],
   'f-comun':['6x+9', '3(2x+3)'], 'f-difcuad':['x^{2}-9', '(x+3)(x-3)'], 'f-tcp':['x^{2}+6x+9', '(x+3)^{2}'], 'f-trin1':['x^{2}+5x+6', '(x+2)(x+3)'], 'f-trin2':['2x^{2}+7x+3', '(2x+1)(x+3)'],
   dist:['3(x+2)', '3x+6'], seme:['2x+5x+1', '7x+1'], mover:['x+4=9', 'x=9-4'], div:['3(x-1)=12', 'x-1=\\tfrac{12}{3}'], oper:['\\tfrac{12}{3}', '4'], libre:['2x+4=10', 'x=3'],
   'd-suma':["(x^2+x)'", "(x^2)'+(x)'"], 'd-kf':["(5x^3)'", "5(x^3)'"], 'd-cte':["(7)'", '0'], 'd-pot':["(x^4)'", '4x^3'], 'd-tabla':["(\\sin x)'", '\\cos x'],
@@ -123,7 +124,10 @@ class CatalogoScene extends Scene {
   conocido(cat, id){ return this.todo || this.app.progreso.conocido(cat, id); }
   dominioDisponible(dom){ const d = this.app.progreso.data; return this.todo || dom.tipos.some(t => d.todo || this.app.tipoDesbloqueado(t)); }
   items(){
-    if (this.tab === 'cartas') return Object.values(DOMINIOS).flatMap(dom => dom.cartas.all().map(c => ({kind:'carta', id:c.id, c, dom, ok:this.todo || c.free && this.dominioDisponible(dom) || this.app.cartaDesbloqueada(c.id), name:c.name})));
+    if (this.tab === 'cartas'){                                        // 4 por fila, primero las desbloqueadas (el ✍️ Paso libre, una sola vez)
+      const vistas = new Set(), l = Object.values(DOMINIOS).flatMap(dom => dom.cartas.all().filter(c => !vistas.has(c.id) && vistas.add(c.id)).map(c => ({kind:'carta', id:c.id, c, dom, ok:this.todo || c.free && this.dominioDisponible(dom) || this.app.cartaDesbloqueada(c.id), name:c.name})));
+      return [...l.filter(x => x.ok), ...l.filter(x => !x.ok)];
+    }
     // Armas = las de los soldados (3 por tipo) y, debajo de cada una, sus 6 potenciadores
     if (this.tab === 'armas') return TIPOS_TROPA.flatMap(tipo => ARMAS_TROPA[tipo].flatMap(([id, name, icon, st, desc], k) => [
       {kind:'potarma', grupo:id, tipo, arma:id, pot:null, id, x:{icon, nombre:name, desc}, ok:this.todo || tropaDesbloqueada(this.app, tipo, 'arma', k), name},
@@ -145,6 +149,8 @@ class CatalogoScene extends Scene {
   }
   tile(it, i){
     const desconocido = !it.ok, nombre = desconocido ? (it.kind === 'carta' ? '🔒 ' + it.name : 'Desconocido') : it.name;
+    if (it.kind === 'carta') return `<button data-item="${i}" class="relative flex justify-center touch-manipulation transition-transform active:scale-95" aria-label="${nombre}">
+      <span class="${desconocido ? 'grayscale opacity-40' : ''}">${cartaHTML(it.c, it.dom, {attr:'', chica:true})}</span>${desconocido ? '<span class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-950/90 px-2 py-1 text-sm">🔒</span>' : ''}</button>`;   // sin recuadro extra: solo la carta
     const vista = vitrina3D() && it.kind !== 'carta' ? `<canvas data-prev="${i}" class="block aspect-[120/70] w-full rounded-lg bg-gradient-to-b from-[#0b1023] to-[#312e81] ${desconocido ? 'brightness-0 opacity-60' : ''}"></canvas>`   // vitrina 3D animada
       : it.kind === 'fusion' ? fusionAnim(it.d.icon, desconocido)
       : it.kind === 'carta' ? `<div class="flex justify-center py-1 ${desconocido ? 'grayscale opacity-40' : ''}">${cartaHTML(it.c, it.dom, {attr:'', chica:true})}</div>`
@@ -164,7 +170,7 @@ class CatalogoScene extends Scene {
       <p class="mt-1 text-xs text-zinc-400">${this.tab === 'cartas' ? `${ok}/${items.length} cartas disponibles · las demás se desbloquean en la 🗺️ Ruta o avanzando en Aprender`
         : this.tab === 'fusiones' ? `${ok}/${items.length} fusiones descubiertas · existen fusiones entre armas, entre tácticos y entre armas y tácticos. ¿Cuáles? Descúbrelo jugando.`
         : `${ok}/${items.length} descubiertos · se descubren al obtenerlos o verlos en una partida`}</p>
-      <div class="mt-2 grid flex-1 grid-cols-2 content-start gap-2 overflow-y-auto pb-4 sm:grid-cols-3">${items.map((it, i) => (it.grupo && it.grupo !== items[i - 1]?.grupo ? `<div class="col-span-full mt-2 text-sm font-black text-zinc-300">${it.kind === 'potarma' ? `${SOLDADOS[it.tipo].icon} ${it.x.nombre ?? it.name} · ${SOLDADOS[it.tipo].name}` : it.kind === 'pot' ? (it.x.fusionArma ? `⚗️ ${it.x.armaIcon} ${it.x.armaNombre} · ${SOLDADOS[it.tipo].name} (${Object.values(FUSIONES_ARMA).filter(F => F.arma === it.x.arma).length} fusiones)` : '🌟 Superpotenciadores') : it.kind === 'fusion' ? '⚗️ Fusiones de tácticos' : {soldados:'🪖 Soldados', comun:'👽 Alienígenas · comunes y de cada mundo', comandante:'🎖️ Alienígenas · Comandantes (subjefes)', soberano:'👑 Alienígenas · Soberanos (jefes)'}[it.grupo]}</div>` : '') + this.tile(it, i)).join('')}</div>
+      <div class="mt-2 grid flex-1 ${this.tab === 'cartas' ? 'grid-cols-4 justify-items-center gap-x-1 gap-y-2.5' : 'grid-cols-2 gap-2 sm:grid-cols-3'} content-start overflow-y-auto pb-4">${items.map((it, i) => (it.grupo && it.grupo !== items[i - 1]?.grupo ? `<div class="col-span-full mt-2 text-sm font-black text-zinc-300">${it.kind === 'potarma' ? `${SOLDADOS[it.tipo].icon} ${it.x.nombre ?? it.name} · ${SOLDADOS[it.tipo].name}` : it.kind === 'pot' ? (it.x.fusionArma ? `⚗️ ${it.x.armaIcon} ${it.x.armaNombre} · ${SOLDADOS[it.tipo].name} (${Object.values(FUSIONES_ARMA).filter(F => F.arma === it.x.arma).length} fusiones)` : '🌟 Superpotenciadores') : it.kind === 'fusion' ? '⚗️ Fusiones de tácticos' : {soldados:'🪖 Soldados', comun:'👽 Alienígenas · comunes y de cada mundo', comandante:'🎖️ Alienígenas · Comandantes (subjefes)', soberano:'👑 Alienígenas · Soberanos (jefes)'}[it.grupo]}</div>` : '') + this.tile(it, i)).join('')}</div>
       <div data-h="detalle" class="absolute inset-0 z-20 hidden"></div>
     </div>`).onclick = e => this.click(e);
     this.animar();
@@ -329,8 +335,8 @@ class MazoScene extends Scene {
     <div class="mx-auto flex h-full max-w-xl flex-col px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))]">
       <div class="flex items-center justify-between">${btnVolver}<span class="text-xs text-zinc-400">${lista.length}/${MAX_MAZO} cartas compuestas</span></div>
       <h2 class="mt-3 text-2xl font-black">🃏 Mazo</h2>
-      <p class="text-xs text-zinc-400">Arma <b>cartas compuestas</b> de hasta ${MAX_CARTAS_COMBO} propiedades (se pueden repetir, por ejemplo ↔️ ↔️ 🧲 🧲 🧮). En batalla se aplican una tras otra; en «Pasar al otro lado» tú eliges el término y si pasa positivo o negativo. Te acompañan en <b>todas</b> las partidas y se usan <b>sin límite</b>. Solo se crean aquí, no durante la partida.</p>
-      ${tabs([['fund', '🧱', 'Fundamentos'], ['fact', '🧩', 'Factorización'], ['alg', '🔺', 'Álgebra'], ['dif', '📈', 'Diferencial'], ['int', '∫', 'Integral']], this.dom)}
+      <p class="text-xs text-zinc-400">Arma <b>cartas compuestas</b> de hasta ${MAX_CARTAS_COMBO} propiedades (se pueden repetir, por ejemplo ↔️ ↔️ 🧲 🧲 🧮). En batalla se aplican una tras otra; en «Pasar al otro lado» y en las de factorizar tú tocas el término o el polinomio. Te acompañan en <b>todas</b> las partidas y se usan <b>sin límite</b>. Solo se crean aquí, no durante la partida.</p>
+      ${tabs([['fund', '🧱', 'Fundamentos'], ['fact', '🧩', 'Factorización'], ['desa', '📦', 'Notables'], ['alg', '🔺', 'Álgebra'], ['dif', '📈', 'Diferencial'], ['int', '∫', 'Integral']], this.dom)}
       <div data-lista-mazo class="mt-2 flex-1 space-y-2 overflow-y-auto pb-4">
         ${this.armando ? this.constructor_(D) : `
         ${lista.map((cb, i) => `<div class="${UI.card}"><div class="flex items-center gap-2"><span class="text-2xl">🔗</span><b class="flex-1">${cb.nombre}</b>
@@ -350,7 +356,15 @@ class MazoScene extends Scene {
       <div class="mt-2 flex gap-2"><input data-nombre value="${a.nombre}" maxlength="24" class="min-w-0 flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm" placeholder="Nombre">
         <button data-a="cancelar" class="${UI.btn} !min-h-10 !px-3 text-sm">Cancelar</button><button data-a="guardar" class="${UI.btnP} !min-h-10 !px-3 text-sm" ${a.cartas.length >= 2 ? '' : 'disabled'}>Guardar</button></div></div>
       <p class="mt-3 text-center text-xs text-zinc-400">Para usar una carta aquí, juégala <b>${USOS_MAZO} veces</b> en batalla.</p>
-      <div class="mt-2 flex flex-wrap justify-center gap-2">${D.cartas.all().filter(c => !c.free && this.app.cartaDesbloqueada(c.id)).map(c => { const P = this.app.progreso;
+      ${this.bancoCategorias(D)}`;
+  }
+  /** Banco de cartas del Mazo: primero las categorías; al tocar una se ven solo sus cartas. */
+  bancoCategorias(D){
+    const cats = categoriasDe(D.id, D.cartas.all().filter(c => !c.free && this.app.cartaDesbloqueada(c.id)));
+    if (this.catM && (this.catM.dom !== D.id || !cats.some(k => k.id === this.catM.id))) this.catM = null;
+    const cat = cats.length === 1 ? cats[0] : this.catM && cats.find(k => k.id === this.catM.id);
+    if (!cat) return `<div class="mt-2 flex flex-wrap justify-center gap-2">${cats.map(k => categoriaHTML(k, D, {chica:true})).join('')}</div>`;
+    return `<div class="mt-2 flex flex-wrap justify-center gap-2">${cats.length > 1 ? volverCatHTML(true) : ''}${cat.cartas.map(c => { const P = this.app.progreso;
         if (P.enMazo(c.id)) return cartaHTML(c, D, {attr:`data-pick="${c.id}" style="touch-action:none"`, chica:true});
         return `<span class="relative inline-block" title="Juégala ${USOS_MAZO} veces en batalla"><span class="pointer-events-none block opacity-40 grayscale">${cartaHTML(c, D, {attr:'', chica:true})}</span>
           <span class="absolute inset-x-1 bottom-2 rounded-lg bg-zinc-950/90 px-1 py-1 text-center text-[10px] font-bold text-amber-300">🔒 ${P.usos(c.id)}/${USOS_MAZO} usos</span></span>`; }).join('')}</div>`;
@@ -359,6 +373,7 @@ class MazoScene extends Scene {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'volver') return this.armando ? (this.armando = null, this.pintar()) : this.app.go(new MenuScene(this.app));
     const tab = e.target.closest('[data-tab]')?.dataset.tab; if (tab){ this.dom = tab; this.armando = null; return this.pintar(); }
+    const cat = e.target.closest('[data-cat]')?.dataset.cat; if (cat != null && this.armando){ this.catM = cat ? {dom:this.dom, id:cat} : null; return this.pintar(); }
     const b = e.target.closest('[data-borrar]')?.dataset.borrar; if (b != null){ const l = [...this.lista]; l.splice(+b, 1); this.app.progreso.guardarMazo(this.dom, l); return this.pintar(); }
     if (a === 'combinar'){ this.armando = {cartas:[], nombre:`Carta compuesta ${this.lista.length + 1}`}; return this.pintar(); }
     const ed = e.target.closest('[data-editar]')?.dataset.editar;

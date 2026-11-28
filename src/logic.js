@@ -480,7 +480,7 @@ function pageTutorial(){
 }
 
 /* ---------- Propiedades: índice por área y práctica de una carta ---------- */
-const DOM_NOMBRE = {fund:['🧱','Fundamentos'], fact:['🧩','Factorización'], alg:['🔺','Potencias, raíces, logaritmos y trigonometría'], dif:['📈','Cálculo diferencial'], int:['∫','Cálculo integral']};
+const DOM_NOMBRE = {fund:['🧱','Fundamentos'], fact:['🧩','Factorización'], desa:['📦','Productos notables'], alg:['🔺','Potencias, raíces, logaritmos y trigonometría'], dif:['📈','Cálculo diferencial'], int:['∫','Cálculo integral']};
 function pagePropsIndex(domId){
   const [ic, n] = DOM_NOMBRE[domId], pp = propsProgreso(domId);
   return `<div class="text-sm text-stone-500 dark:text-zinc-400"><a href="#/aprender" class="underline">Inicio</a> › Propiedades</div>
@@ -579,7 +579,7 @@ function pageSecIndex(sec){
   <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
    ${L.map((T,i)=>{const p=temaProgress(T,sec);return tile(`#/${sec}/${T.id}`, `${i+1} · ${T.t}`, `${T.examples.length} ejemplos · ${p.n}/${p.tot} ejercicios con piezas`)}).join('')}
   </div>
-  ${sec==='f' ? propsBloque('fund','despejar y simplificar') + propsBloque('fact','factorizar') + propsBloque('alg','potencias, raíces, logaritmos y trigonometría') : propsBloque('dif','derivadas')}
+  ${sec==='f' ? propsBloque('fund','despejar y simplificar') + propsBloque('fact','factorizar') + propsBloque('desa','desarrollar productos notables') + propsBloque('alg','potencias, raíces, logaritmos y trigonometría') : propsBloque('dif','derivadas')}
   <div class="${C.card} mt-6">📖 Las propiedades de esta sección están en el <button class="text-blue-700 underline dark:text-blue-300" data-dict-sec="${S.dict}">Diccionario de propiedades</button>.</div>`;
 }
 function pageSecTopic(sec, T){
@@ -828,7 +828,7 @@ function pintarAjustes(){
     <div class="mt-4"><b class="text-sm">🎮 Juego</b>
       <button data-aj="ayuda" class="mt-1.5 flex min-h-12 w-full items-center gap-3 rounded-xl border-2 border-stone-200 px-3 text-left touch-manipulation active:scale-[0.98] dark:border-zinc-700"><span class="text-2xl">❓</span><span class="flex-1"><b class="block text-sm">Cómo jugar</b><span class="text-xs text-stone-500 dark:text-zinc-400">Tutorial del juego paso a paso</span></span><span>▸</span></button></div>
     <div class="mt-4"><b class="text-sm">Preguntas de las cartas (juego)</b><div class="mt-1.5 flex gap-1.5">${opt('data-aj-preg="0"', !d.preguntas, '<span class="text-lg">⚡</span>Automáticas')}${opt('data-aj-preg="1"', !!d.preguntas, '<span class="text-lg">❓</span>Con preguntas')}</div>
-      <p class="mt-1 text-xs text-stone-500 dark:text-zinc-400">${d.preguntas ? 'Después de usar una carta eliges el resultado correcto.' : 'Las cartas se aplican solas: solo tocas dónde usarlas.'} Las de factorización siempre preguntan.</p></div>
+      <p class="mt-1 text-xs text-stone-500 dark:text-zinc-400">${d.preguntas ? 'Después de usar una carta eliges el resultado correcto.' : 'Las cartas se aplican solas: solo tocas dónde usarlas.'} Con «Automáticas», la factorización solo pide tocar el polinomio.</p></div>
     <div class="mt-4"><b class="text-sm">Modo asistido (juego)</b><div class="mt-1.5 flex gap-1.5">${AY.map(([ic,n],i)=>opt(`data-aj-ayuda="${i}"`, (d.asistido ?? 0) === i, `<span class="text-lg">${ic}</span>${n}`)).join('')}</div>
       <p class="mt-1 text-xs text-stone-500 dark:text-zinc-400">Más nivel = más pistas y sugerencias, pero menos XP.</p></div>
     <div class="mt-4"><b class="text-sm">Gráficos (juego y piezas)</b><div class="mt-1.5 flex gap-1.5">${Object.entries(Graficos.NIVELES).map(([id, n]) => opt(`data-aj-graf="${id}" ${id !== '2d' && !Graficos.webgl ? 'disabled' : ''}`, Graficos.nivel === id, `<span class="text-lg">${n.icon}</span>${n.nombre}`)).join('')}</div>

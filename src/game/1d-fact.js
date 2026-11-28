@@ -19,7 +19,7 @@ function monoF(t){
 function poliF(e){
   if (e.k !== '+') return null;
   const c = {};
-  for (const t of e.a){ const m = monoF(t); if (!m || !m[0].isInt || m[1] > 2) return null; c[m[1]] = (c[m[1]] ?? Q0).add(m[0]); }
+  for (const t of e.a){ const m = monoF(t); if (!m || !m[0].isInt || m[1] > 2 || c[m[1]]) return null; c[m[1]] = m[0]; }   // con términos semejantes sin juntar no se factoriza
   return {a:c[2]?.n ?? 0, b:c[1]?.n ?? 0, c:c[0]?.n ?? 0, n:e.a.length};
 }
 /** Término c·x^g y binomio αx + β, con la forma más limpia. */
@@ -53,8 +53,36 @@ class CartaFactor extends Card {
   }
 }
 
+/** Términos semejantes en el motor algebraico: se juntan de a dos (arrastrando uno sobre otro o tocándolos). */
+const claseF = t => { const [, r] = A.coefYResto(t); return r ? A.key(r) : '1'; };
+const terminoDeF = (q, resto) => q.isZero ? A.n(0) : !resto ? A.n(q) : q.isOne ? resto : A.mul([A.n(q), ...(resto.k === '*' ? resto.a : [resto])]);
+class CartaSemejantesF extends Card {
+  constructor(id = 'f-seme'){ super({id, name:'Términos semejantes', icon:'🧲', modes:['expr'], desc:'Junta los términos con la misma parte literal', formula:F_`3x+2x=5x`, pista:'Hay dos términos con la misma letra y el mismo exponente: júntalos antes de factorizar.'}); }
+  /** Un objetivo por grupo: la ruta del primer término del grupo. */
+  targets(root){ return [...A.recorrer(root)].filter(([e]) => e.k === '+').flatMap(([e, p]) => { const vistas = new Map();
+    e.a.forEach((t, i) => { const k = claseF(t); vistas.set(k, [...(vistas.get(k) ?? []), i]); });
+    return [...vistas.values()].filter(l => l.length > 1).map(l => [...p, l[0]]); }); }
+  marcas(root, path){ const base = path.slice(0, -1), e = A.en(root, base), k = claseF(e.a[path.at(-1)]); return e.a.flatMap((t, i) => claseF(t) === k ? [[...base, i]] : []); }
+  apply(root, path){
+    const base = path.slice(0, -1), e = A.en(root, base), k = claseF(e.a[path.at(-1)]), grupo = e.a.filter(t => claseF(t) === k);
+    const suma = grupo.reduce((q, t) => q.add(A.coefYResto(t)[0]), Q.of(0)), resto = A.coefYResto(grupo[0])[1];
+    let puesto = false; const out = [];
+    for (const t of e.a){ if (claseF(t) !== k){ out.push(t); continue; } if (puesto) continue; puesto = true; if (!suma.isZero) out.push(terminoDeF(suma, resto)); }
+    return aplanar(A.reemplazar(root, base, out.length > 1 ? A.add(out) : out[0] ?? A.n(0)));
+  }
+  terminosPar(root){ return [...A.recorrer(root)].filter(([e]) => e.k === '+').flatMap(([e, p]) => e.a.map((_, i) => [...p, i])); }
+  juntarPar(root, a, b){
+    const pa = a.slice(0, -1); if (pa.join('.') !== b.slice(0, -1).join('.') || a.at(-1) === b.at(-1)) return null;
+    const e = A.en(root, pa), ta = e.a[a.at(-1)], tb = e.a[b.at(-1)]; if (claseF(ta) !== claseF(tb)) return null;
+    const resto = A.coefYResto(ta)[1], suma = A.coefYResto(ta)[0].add(A.coefYResto(tb)[0]), hacer = q => terminoDeF(q, resto);
+    const out = []; e.a.forEach((t, i) => { if (i === a.at(-1)) return; if (i === b.at(-1)){ if (!suma.isZero) out.push(hacer(suma)); return; } out.push(t); });
+    return {raiz:aplanar(A.reemplazar(root, pa, out.length > 1 ? A.add(out) : out[0] ?? A.n(0))), suma, hacer};
+  }
+}
+
 const cartasFactorizacion = () => new CardRegistry()
-  .register(new CartaFactor({id:'f-comun', name:'Factor común', icon:'🧲', desc:'Saca lo que se repite en todos los términos', formula:F_`ab+ac=a(b+c)`, pista:'Todos los términos comparten un número o una x.'},
+  .register(new CartaSemejantesF())
+  .register(new CartaFactor({id:'f-comun', name:'Factor común', icon:'📤', desc:'Saca lo que se repite en todos los términos', formula:F_`ab+ac=a(b+c)`, pista:'Todos los términos comparten un número o una x.'},
     e => { const P = poliF(e); if (!P || P.n < 2) return null;
       const g = mcd(P.a, P.b, P.c), m = P.c ? 0 : P.b ? 1 : 2; if (g === 1 && m === 0) return null;
       const div = (q, gr) => terminoF(q / g, gr - m);
@@ -118,3 +146,18 @@ DOMINIOS.fact = new Dominio({id:'fact', mundo:'fund', nombre:'Factorización', i
   },
   consigna:() => 'Factoriza', distractores:() => [], prellenar: r => { try { return piezasCalc(r); } catch { return []; } },
   vista: src => A.tex(aplanar(A.parse(src))), tipos:tiposFactorizacion});
+
+/* ---------- Problemas «Simplifica y factoriza»: hay que juntar semejantes antes de factorizar ---------- */
+/** Parte un término c·x^g en dos semejantes (c₁ + c₂ = c, ambos ≠ 0). */
+const partirF = (r, q, g) => { let a; do { a = r.int(-9, 9); } while (!a || a === q); return [terminoF(a, g), terminoF(q - a, g)]; };
+tiposFactorizacion.push(
+  new ProblemType({id:'fac6', name:'Agrupa y factoriza x² + bx + c', mode:'expr', needs:['f-factorizacion-'], tier:2,
+    make: r => { let p, q; do { p = r.int(1, 7) * r.pick([1, -1]); q = r.int(1, 7) * r.pick([1, -1]); } while (p === q || p + q === 0); return sumaF(terminoF(1, 2), terminoF(p, 1), terminoF(q, 1), terminoF(p * q, 0)); }}),
+  new ProblemType({id:'fac7', name:'Simplifica y factoriza', mode:'expr', needs:['f-cuadraticas-'], tier:3,
+    make: r => { const s = r.pick([1, 2, 3]), t = r.int(1, 6);
+      return r.next() < 0.5 ? sumaF(terminoF(s * s, 2), ...partirF(r, -t * t, 0)) : sumaF(terminoF(s * s, 2), ...partirF(r, 2 * s * t, 1), terminoF(t * t, 0)); }}),
+  new ProblemType({id:'fac8', name:'Simplifica y factoriza ax² + bx + c', mode:'expr', needs:['f-cuadraticas-'], tier:3,
+    make: r => { let al, be, de; do { al = r.int(2, 4); be = r.int(1, 5) * r.pick([1, -1]); de = r.int(1, 6) * r.pick([1, -1]); } while (mcd(al, be) > 1 || al * de + be === 0);
+      return sumaF(...partirF(r, al, 2), terminoF(al * de + be, 1), terminoF(be * de, 0)); }}),
+);
+tiposFactorizacion.forEach(t => t.dominio = DOMINIOS.fact);

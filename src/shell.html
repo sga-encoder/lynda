@@ -37,6 +37,11 @@
   /* Términos semejantes: todos los términos se ven igual; solo los elegidos se marcan */
   html [data-h="expr"].seme-elige [data-t]{background:rgba(148,163,184,.18) !important;outline:2px solid rgba(148,163,184,.7) !important;--c:148,163,184 !important}
   html [data-h="expr"].seme-elige [data-t][data-sel]{background:rgba(52,211,153,.3) !important;outline-color:#34d399 !important;--c:52,211,153 !important}
+  html [data-h="expr"].seme-elige [data-t]{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+  html [data-h="expr"].seme-elige [data-t].seme-encima{background:rgba(52,211,153,.45) !important;outline:3px solid #6ee7b7 !important;transform:scale(1.08)}
+  html [data-h="expr"].seme-elige [data-t].seme-origen{opacity:.35}
+  html [data-h="expr"] [data-t].seme-rechazo{animation:semeNo .45s ease;background:rgba(244,63,94,.35) !important;outline-color:#fb7185 !important}
+  @keyframes semeNo{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
   /* ---------- Iconos y barras 3D (Three.js, pintados por Lienzos3D) ---------- */
   html.cartas3d .t3d-on{position:relative;-webkit-text-fill-color:transparent}
   html.cartas3d .t3d-on > canvas.t3d{position:absolute;left:-25%;top:-25%;width:150%;height:150%;pointer-events:none}

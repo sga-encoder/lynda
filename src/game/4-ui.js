@@ -88,8 +88,40 @@ class Run {
 }
 
 /* ---------- Cartas (diseño) ---------- */
-const GRAD = {fact:'from-cyan-400 to-emerald-500', fund:'from-sky-400 to-indigo-500', alg:'from-orange-400 to-rose-500', dif:'from-emerald-400 to-teal-600', int:'from-fuchsia-400 to-violet-600', libre:'from-amber-300 to-orange-500', combo:'from-rose-400 to-amber-400', nuevo:'from-zinc-500 to-zinc-700'};
+const GRAD = {fact:'from-cyan-400 to-emerald-500', desa:'from-lime-400 to-cyan-500', fund:'from-sky-400 to-indigo-500', alg:'from-orange-400 to-rose-500', dif:'from-emerald-400 to-teal-600', int:'from-fuchsia-400 to-violet-600', libre:'from-amber-300 to-orange-500', combo:'from-rose-400 to-amber-400', nuevo:'from-zinc-500 to-zinc-700'};
 const ktMini = tex => window.katex ? katex.renderToString(tex, {throwOnError:false, strict:false}) : tex;
+/** Categorías de cartas por área: en batalla y en el Mazo primero se elige la categoría y luego la carta.
+    Cada categoría: [id, icono, nombre, qué cartas (lista de ids, expresión regular o null = el resto)]. */
+const CATEGORIAS_CARTAS = {
+  fund:[['ecu', '⚖️', 'Ecuaciones', ['mover', 'div']], ['simp', '🧮', 'Simplificar', null]],
+  fact:[['simp', '🧲', 'Simplificar', ['f-seme']], ['fact', '🧩', 'Factorizar', null]],
+  desa:[['desa', '📦', 'Desarrollar', null], ['simp', '🧲', 'Simplificar', ['n-seme']]],
+  alg:[['p', '⚡', 'Potencias', /^p-/], ['r', '√', 'Raíces', /^r-/], ['l', '📜', 'Logaritmos', /^l-/], ['t', '📐', 'Trigonometría', /^t-/], ['a', '🧮', 'Operar', null]],
+  dif:[['b', '📏', 'Reglas básicas', ['d-suma', 'd-kf', 'd-cte', 'd-pot']], ['t', '📖', 'Tabla', ['d-tabla']], ['c', '⛓️', 'Producto y cadena', null]],
+  int:[['b', '📏', 'Reglas básicas', ['i-suma', 'i-kf', 'i-cte', 'i-pot', 'i-c']], ['t', '📖', 'Tabla', ['i-ln', 'i-tabla']], ['s', '🔁', 'Sustitución', null]],
+};
+/** Reparte las cartas en sus categorías (solo las que tienen alguna carta). */
+function categoriasDe(domId, cartas){
+  const defs = CATEGORIAS_CARTAS[domId] ?? [['todas', '🃏', 'Cartas', null]], usadas = new Set();
+  const cats = defs.map(([id, icon, nombre, q]) => ({id, icon, nombre, q, cartas:[]}));
+  for (const k of cats) if (k.q) for (const c of cartas) if (!usadas.has(c) && (Array.isArray(k.q) ? k.q.includes(c.id) : k.q.test(c.id))){ k.cartas.push(c); usadas.add(c); }
+  const resto = cats.find(k => !k.q) ?? cats.at(-1); for (const c of cartas) if (!usadas.has(c)) resto.cartas.push(c);
+  return cats.filter(k => k.cartas.length);
+}
+/** Ficha de una categoría (con la misma forma que una carta). */
+function categoriaHTML(k, dom, {attr = `data-cat="${k.id}"`, chica = false, marca = null} = {}){
+  const g = GRAD[dom.id] ?? GRAD.nuevo, ayuda = marca === 'mejor' ? 'ring-4 ring-amber-300 animate-pulse' : marca === 'aplica' ? 'ring-2 ring-emerald-300/80' : '';
+  return `<button ${attr} class="relative ${chica ? 'h-[7.5rem] w-[5.4rem]' : 'h-[9.6rem] w-[6.7rem]'} shrink-0 rounded-2xl bg-gradient-to-br ${g} p-[2px] text-left shadow-lg shadow-black/50 touch-manipulation select-none transition-transform active:scale-95 ${ayuda}">
+    <span style="background:#0b0f1a;color:#fff" class="absolute -right-1 -top-1 z-10 flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[11px] font-black ring-2 ring-white/40">${k.cartas.length}</span>
+    <span class="flex h-full flex-col items-center justify-center gap-1 rounded-[14px] bg-zinc-950/80 p-1.5">
+      ${vitrina3D() ? (Emblemas.vigilar(), `<canvas data-emblema="${k.icon}" data-color="${COLOR_AREA[dom.id] ?? '#6366f1'}" aria-label="${k.icon}" class="block ${chica ? 'h-10 w-10' : 'h-14 w-14'} drop-shadow-[0_4px_8px_rgba(0,0,0,.6)]"></canvas>`)
+        : `<span class="flex ${chica ? 'h-9 w-9 text-xl' : 'h-12 w-12 text-2xl'} items-center justify-center rounded-full bg-gradient-to-br ${g} shadow-inner shadow-black/40">${k.icon}</span>`}
+      <span class="text-center ${chica ? 'text-[9px]' : 'text-[11px]'} font-black uppercase leading-tight tracking-wide text-white">${k.nombre}</span>
+      <span class="text-[9px] text-zinc-400">${k.cartas.length === 1 ? '1 carta' : `${k.cartas.length} cartas`}</span>
+    </span></button>`;
+}
+/** Ficha para volver a las categorías. */
+const volverCatHTML = (chica = false) => `<button data-cat="" class="${chica ? 'h-[7.5rem] w-14' : 'h-[9.6rem] w-16'} shrink-0 rounded-2xl border-2 border-dashed border-zinc-600 bg-zinc-900/80 text-center text-[10px] font-black uppercase text-zinc-300 touch-manipulation active:scale-95"><span class="block text-2xl">◀</span>Categorías</button>`;
 function cartaHTML(c, dom, {sel = false, attr = `data-carta="${c.id}"`, chica = false, marca = null} = {}){
   const tag = attr ? 'button' : 'div';     // sin acción es solo una imagen: un <button> dentro de otro rompe el diseño (catálogo)
   const g = c.free ? GRAD.libre : GRAD[dom.id];
@@ -163,6 +195,7 @@ class BattleScene extends Scene {
     this.bus.on('xp-tipo', ({tipo, xp}) => this.ganarXPTipo(tipo, xp));
     this.bus.on('base-destruida', () => this.fin(false));
     this.app.root.onclick = e => this.click(e);
+    this.arrastreSemejantes();
     this.iniciarOleada();
     this.pausado = false; this.ultimo = performance.now(); this.t = 0;
     this.loop = this.loop.bind(this); this.raf = requestAnimationFrame(this.loop);
@@ -273,7 +306,9 @@ class BattleScene extends Scene {
   get ayuda(){ return this.app.progreso.data.asistido ?? 0; }
   dibujarProblema(){
     const mejor = this.ayuda >= 3 && this.carta ? this.dom.mejorJugada(this.raiz) : null;
-    const marcas = this.carta ? new Map(this.objetivos.flatMap((p, i) => this.carta.marcas(this.raiz, p).map(q => [q.join('.'), mejor && mejor.carta === this.carta && mejor.path.join('.') === p.join('.') ? `${i},mejor=1` : i]))) : (this.quiz?.cortas || this.quiz?.lado) ? new Map(this.quiz.carta.marcas(this.raiz, this.quiz.path).map(q => [q.join('.'), 0])) : null;   // en la pregunta se ve el grupo elegido
+    const S = !this.quiz && this.seme; if (S) this.objetivos = S.c.terminosPar(this.raiz);
+    this.$('expr').classList.toggle('seme-elige', !!S);
+    const marcas = S ? new Map(this.objetivos.map((q, i) => [q.join('.'), S.sel === i ? `${i},sel=1` : `${i}`])) : this.carta ? new Map(this.objetivos.flatMap((p, i) => this.carta.marcas(this.raiz, p).map(q => [q.join('.'), mejor && mejor.carta === this.carta && mejor.path.join('.') === p.join('.') ? `${i},mejor=1` : i]))) : this.quiz?.marcas ? new Map(this.quiz.marcas.map(q => [q.join('.'), 0])) : (this.quiz?.cortas || this.quiz?.lado) ? new Map(this.quiz.carta.marcas(this.raiz, this.quiz.path).map(q => [q.join('.'), 0])) : null;   // en la pregunta se ve el grupo elegido
     this.$('expr').innerHTML = texJuego(this.dom.tex(this.raiz, marcas));
     this.$('tipo').textContent = (this.director.generando ? '' : '⭐ Extra · ') + `${this.dom.icon} ${this.dom.consigna(this.raiz)}`;   // consigna neutra: no revela el método
     this.$('pasos').textContent = `Pasos ${this.pasos} · mínimo ${this.par}`;
@@ -297,12 +332,15 @@ class BattleScene extends Scene {
         : `<div class="m-auto max-w-xs py-4 text-center text-sm text-zinc-400">No tienes cartas compuestas de esta área. Créalas en <b>🃏 Mazo</b> desde el menú del juego (fuera de la partida).</div>`;
       return;
     }
-    this.$('mano').innerHTML = this.manoConAyuda().filter(Boolean).join('');
-  }
-  /** Sin ayuda todas las cartas se ven igual; con ayuda media se iluminan las que sirven y con alta se marca la mejor. */
-  manoConAyuda(){
+    const cartas = this.dom.mano(this.raiz).filter(c => !c.free && this.app.cartaDesbloqueada(c.id)), cats = categoriasDe(this.dom.id, cartas);
+    if (this.catJ && (this.catJ.dom !== this.dom.id || !cats.some(k => k.id === this.catJ.id))) this.catJ = null;
+    const cat = cats.length === 1 ? cats[0] : this.catJ && cats.find(k => k.id === this.catJ.id);
     const aplica = this.ayuda >= 2 ? this.dom.aplicables(this.raiz) : null, mejor = this.ayuda >= 3 ? this.dom.mejorJugada(this.raiz) : null;
-    return this.dom.mano(this.raiz).filter(c => !c.free && this.app.cartaDesbloqueada(c.id)).map(c => cartaHTML(c, this.dom, {sel:this.carta === c, marca: mejor?.carta === c ? 'mejor' : aplica?.has(c.id) ? 'aplica' : null}));
+    if (!cat){                                                         // primero las categorías; al tocar una, se ven solo sus cartas
+      this.$('mano').innerHTML = cats.map(k => categoriaHTML(k, this.dom, {marca: k.cartas.includes(mejor?.carta) ? 'mejor' : k.cartas.some(c => aplica?.has(c.id)) ? 'aplica' : null})).join('');
+      return;
+    }
+    this.$('mano').innerHTML = (cats.length > 1 ? volverCatHTML() : '') + cat.cartas.map(c => cartaHTML(c, this.dom, {sel:this.carta === c, marca: mejor?.carta === c ? 'mejor' : aplica?.has(c.id) ? 'aplica' : null})).join('');
   }
   mostrarPista(){
     if (!this.ayuda || this.resuelto) return;
@@ -322,10 +360,12 @@ class BattleScene extends Scene {
   click(e){
     const a = e.target.closest('[data-a]')?.dataset.a;
     const tj = e.target.closest('[data-tabj]')?.dataset.tabj; if (tj) return this.ponerTab(tj);
+    const cat = e.target.closest('[data-cat]')?.dataset.cat;
+    if (cat != null){ this.catJ = cat ? {dom:this.dom.id, id:cat} : null; if (!cat && this.carta && !this.seme){ this.carta = null; this.dibujarProblema(); this.mensaje(''); } return this.dibujarMano(); }
     if (a === 'pausa') return this.mostrarPausa();
     if (a === 'vel'){ const P = this.app.progreso; P.data.velocidad = this.vel % 4 + 1; P.guardar(); return this.hud(); }   // ×1 → ×2 → ×3 → ×4 → ×1
     if (a === 'pista'){ this.pistaMostrada = true; return this.mostrarPista(); }
-    if (a === 'quiz-no'){ this.quiz = null; this.carta = null; this.cadena = null; this.dibujarProblema(); this.dibujarMano(); return this.mensaje(''); }
+    if (a === 'quiz-no'){ this.quiz = null; this.carta = null; this.cadena = null; this.terminarSemejantes(); this.dibujarProblema(); this.dibujarMano(); return this.mensaje(''); }
     const op = e.target.closest('[data-opcion]')?.dataset.opcion;
     if (op != null && this.quiz) return this.elegirOpcion(+op);
     const cb = e.target.closest('[data-combo]')?.dataset.combo;
@@ -333,52 +373,95 @@ class BattleScene extends Scene {
     const cid = e.target.closest('[data-carta]')?.dataset.carta;
     if (cid) return this.jugarCarta(this.dom.cartas.get(cid));
     const t = e.target.closest('[data-t]');
-    if (a === 'juntar') return this.juntarSemejantes();
-    if (t && this.seme){ const k = +t.dataset.t; this.seme.sel.has(k) ? this.seme.sel.delete(k) : this.seme.sel.add(k); return this.dibujarSemejantes(); }
+    if (t && this.seme){ if (this.ignorarClick) return; return this.tocarSemejante(+t.dataset.t); }
     if (t && this.carta){ const path = this.objetivos[+t.dataset.t], c = this.carta; this.carta = null; return this.resultadoDe(c, path); }
   }
   jugarCarta(c){
-    this.cadena = null; if (this.seme){ this.seme = null; this.$('expr').classList.remove('seme-elige'); }                                              // tocar otra carta cancela la carta compuesta en curso
+    this.cadena = null; this.terminarSemejantes();                                             // tocar otra carta cancela la carta compuesta en curso
     if (this.carta === c){ this.carta = null; this.dibujarProblema(); this.dibujarMano(); return this.mensaje(''); }
     if (c.free) return this.abrirLibre();
     const objs = c.targets(this.raiz);
     if (!objs.length){ this.combo = 0; return this.mensaje(`${c.icon} <b>${c.name}</b> no se puede aplicar aquí.`, 'rose'); }
-    if (c.id === 'seme' && this.dom.id === 'fund') return this.elegirSemejantes(c);   // elegir los monomios uno a uno
-    if (objs.length === 1 && c.id !== 'dist' && !c.preguntaFactores) return this.resultadoDe(c, objs[0]);   // la distributiva y la factorización siempre piden tocar el polinomio
-    this.carta = c; this.objetivos = objs;
+    if (c.juntarPar) return this.elegirSemejantes(c);                 // arrastrar un término sobre otro (o tocar uno y luego otro)
+    this.carta = c; this.objetivos = objs;                            // toda carta pide tocar en la expresión dónde se usa
     this.dibujarProblema(); this.dibujarMano();
-    this.mensaje(c.id === 'seme' ? 'Elige qué grupo juntar: toca uno de sus términos (se resaltan juntos).' : c.id === 'dist' ? 'Toca el <b>polinomio</b> (el paréntesis marcado) al que aplicas la distributiva.' : c.preguntaFactores ? `${c.icon} Toca el <b>polinomio</b> que vas a factorizar con <b>${c.name}</b>.` : `Toca en la expresión dónde aplicar <b>${c.name}</b>.`, 'amber');
+    this.mensaje(c.id === 'dist' ? 'Toca el <b>polinomio</b> (el paréntesis marcado) al que aplicas la distributiva.'
+      : c.preguntaFactores ? `${c.icon} Toca el <b>polinomio</b> que vas a factorizar con <b>${c.name}</b>.`
+      : c.tarjetas ? `${c.icon} Toca el <b>producto</b> que vas a desarrollar con <b>${c.name}</b>.`
+      : c.id === 'mover' ? '↔️ Toca el <b>término</b> que pasa al otro lado (cambia de signo solo).'
+      : objs.length === 1 ? `${c.icon} Toca la parte marcada para aplicar <b>${c.name}</b>.` : `${c.icon} Toca en la expresión dónde aplicar <b>${c.name}</b>.`, 'amber');
   }
-  /** Términos semejantes: se tocan 2 o más monomios (todos se ven igual: el color no dice cuáles van juntos) y se pulsa Juntar. */
+  /* ---- 🧲 Términos semejantes: se arrastra un término encima de otro (o se toca uno y luego el otro).
+     Si son semejantes se suman; si no, se rechazan. La carta sigue activa mientras quede algo por juntar. ---- */
   elegirSemejantes(c){
-    const terms = [...walk(this.raiz)].filter(([n]) => n instanceof Add).flatMap(([n, p]) => n.terms.map((t, i) => ({t, p, i}))).filter(x => likeKey(x.t));
-    this.carta = c; this.seme = {c, terms, sel:new Set()}; this.objetivos = terms.map(x => [...x.p, x.i]);
+    this.carta = c; this.seme = {c, sel:null};
     this.dibujarSemejantes();
+    this.mensaje('🧲 <b>Arrastra</b> un término encima de otro semejante (misma parte literal), o tócalos uno y luego el otro.', 'amber');
   }
+  terminarSemejantes(){ if (!this.seme) return; this.seme = null; this.carta = null; this.$('expr')?.classList.remove('seme-elige'); }
   dibujarSemejantes(){
-    const S = this.seme, marcas = new Map(this.objetivos.map((q, i) => [q.join('.'), S.sel.has(i) ? `${i},sel=1` : `${i}`]));
-    this.$('expr').innerHTML = texJuego(this.dom.tex(this.raiz, marcas)); this.$('expr').classList.add('seme-elige');
-    const n = S.sel.size;
-    this.mensaje(`🧲 Toca <b>dos o más términos semejantes</b> y luego <button data-a="juntar" class="ml-1 rounded-xl bg-emerald-500 px-3 py-1 text-sm font-black text-zinc-950 disabled:opacity-40" ${n >= 2 ? '' : 'disabled'}>Juntar (${n})</button>`, 'amber');
-  }
-  juntarSemejantes(){
-    const S = this.seme; if (!S || S.sel.size < 2) return;
-    const elegidos = [...S.sel].map(i => S.terms[i]), base = elegidos[0].p.join('.'), clase = likeKey(elegidos[0].t);
-    this.seme = null; this.carta = null; this.$('expr').classList.remove('seme-elige');
-    if (elegidos.some(x => x.p.join('.') !== base || likeKey(x.t) !== clase)){
-      this.combo = 0; this.dibujarProblema(); this.dibujarMano();
-      return this.mensaje('❌ Esos términos no son semejantes (o están en lados distintos): solo se juntan los que tienen la misma parte literal.', 'rose'); }
-    const add = nodeAt(this.raiz, elegidos[0].p), idx = new Set(elegidos.map(x => x.i));
-    const suma = elegidos.reduce((q, x) => q.add(coefOf(x.t)), Q.of(0)), termino = q => clase === 'x' ? (q.isZero ? new Num(0) : q.isOne ? new X() : new Mul(q, new X())) : new Num(q);
-    const out = []; let puesto = false;
-    add.terms.forEach((t, i) => { if (!idx.has(i)) return out.push(t); if (puesto) return; puesto = true; if (!suma.isZero) out.push(termino(suma)); });
-    const nueva = normalize(replaceAt(this.raiz, elegidos[0].p, out.length ? new Add(out) : new Num(0)));
-    if (!this.preguntas){ this.aplicar(nueva, {carta:S.c}); return this.seguirCombo(); }
-    const malos = [], vistos = new Set([suma.n + '/' + suma.d]);                 // con preguntas: ¿cuánto da?
-    for (const q of this.app.rng.shuffle([suma.add(1), suma.sub(1), suma.neg(), suma.add(2), suma.mul(2)])){ const k = q.n + '/' + q.d; if (vistos.has(k)) continue; vistos.add(k); malos.push(termino(q)); if (malos.length >= (this.ayuda >= 3 ? 1 : 2)) break; }
-    this.quiz = {carta:S.c, correcto:nueva, cortas:true, opciones:this.app.rng.shuffle([{vista:termino(suma), ok:true}, ...malos.map(v => ({vista:v}))])};
     this.dibujarProblema(); this.dibujarMano();
-    this.mensaje(`¿Cuánto da juntar los términos que elegiste con <b>🧲 Términos semejantes</b>?`, 'amber');
+  }
+  tocarSemejante(k){
+    const S = this.seme;
+    if (S.sel == null){ S.sel = k; this.dibujarSemejantes(); return this.mensaje('🧲 Ahora toca el término con el que lo juntas (o arrástralo encima).', 'amber'); }
+    if (S.sel === k){ S.sel = null; return this.dibujarSemejantes(); }
+    const a = S.sel; S.sel = null; this.juntarDos(a, k);
+  }
+  /** Junta el término `a` sobre el `b`. */
+  juntarDos(a, b){
+    const S = this.seme, pa = this.objetivos[a], pb = this.objetivos[b], res = pa && pb && S.c.juntarPar(this.raiz, pa, pb);
+    if (!res){                                                         // no son semejantes: se rechazan (tiemblan) y no pasa nada más
+      this.dibujarSemejantes();
+      [a, b].forEach(k => this.$('expr').querySelector(`[data-t="${k}"]`)?.classList.add('seme-rechazo'));
+      return this.mensaje(pa && pb && pa.slice(0, -1).join('.') !== pb.slice(0, -1).join('.') ? '❌ Están en lados (o paréntesis) distintos: no se pueden juntar.' : '❌ No son semejantes: solo se juntan términos con la misma parte literal (las x con las x, los números con los números).', 'rose');
+    }
+    if (this.preguntas){                                               // con preguntas: ¿cuánto da?
+      const malos = [], vistos = new Set([res.suma.n + '/' + res.suma.d]);
+      for (const q of this.app.rng.shuffle([res.suma.add(1), res.suma.sub(1), res.suma.neg(), res.suma.add(2), res.suma.mul(2)])){ const k = q.n + '/' + q.d; if (vistos.has(k)) continue; vistos.add(k); malos.push(res.hacer(q)); if (malos.length >= (this.ayuda >= 3 ? 1 : 2)) break; }
+      this.quiz = {carta:S.c, correcto:res.raiz, cortas:true, seme:true, marcas:[pa, pb], opciones:this.app.rng.shuffle([{vista:res.hacer(res.suma), ok:true}, ...malos.map(v => ({vista:v}))])};
+      this.carta = null; this.$('expr').classList.remove('seme-elige');
+      this.dibujarProblema(); this.dibujarMano();
+      return this.mensaje('🧲 ¿Cuánto da juntar esos dos términos?', 'amber');
+    }
+    this.juntado(S.c, res.raiz);
+  }
+  /** Tras juntar un par: si aún queda el mismo número de pasos (faltan más del grupo), no cuenta como paso; la carta sigue activa. */
+  juntado(c, nueva){
+    const d = this.dom.solver.distance(nueva), parcial = d >= this.dist && c.targets(nueva).length && !this.dom.resuelto(nueva);
+    if (parcial){ this.raiz = nueva; this.historial.add(this.dom.key(nueva)); FX3D.en(this.$('expr'), 'acierto'); }
+    else { this.aplicar(nueva, {carta:c}); if (this.resuelto || this.terminado || this.dom.resuelto(this.raiz)) return (this.seme = null); }
+    if (c.targets(this.raiz).length){ const antes = parcial ? '' : this.$('msg').innerHTML + ' · '; this.seme = {c, sel:null}; this.carta = c; this.dibujarSemejantes();
+      return this.mensaje(antes + '🧲 ¡Bien! Sigue juntando: aún quedan términos semejantes.', 'emerald'); }
+    this.terminarSemejantes(); this.dibujarProblema(); this.dibujarMano(); this.seguirCombo();
+  }
+  /** Arrastrar dentro de la expresión: se suelta un término encima de otro. */
+  arrastreSemejantes(){
+    const ex = this.$('expr'); if (!ex || ex.dataset.arrastre) return; ex.dataset.arrastre = '1';
+    let ini = null, fantasma = null;
+    const fin = () => { fantasma?.remove(); fantasma = null; ex.querySelectorAll('.seme-encima').forEach(n => n.classList.remove('seme-encima')); };
+    const debajo = e => { if (fantasma) fantasma.style.display = 'none'; const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-h="expr"] [data-t]'); if (fantasma) fantasma.style.display = ''; return el; };
+    ex.addEventListener('pointerdown', e => { const t = e.target.closest('[data-t]'); if (!this.seme || !t) return; ini = {k:+t.dataset.t, x:e.clientX, y:e.clientY, el:t, mov:false}; });
+    ex.addEventListener('pointermove', e => {
+      if (!ini || !this.seme) return;
+      if (!ini.mov && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) < 8) return;
+      if (!ini.mov){ ini.mov = true; try { ex.setPointerCapture(e.pointerId); } catch {}
+        fantasma = ini.el.cloneNode(true); Object.assign(fantasma.style, {position:'fixed', zIndex:60, pointerEvents:'none', transform:'translate(-50%,-60%) scale(1.15)', fontSize:getComputedStyle(ini.el).fontSize, color:'#fff', background:'rgba(52,211,153,.35)', outline:'2px solid #34d399', borderRadius:'8px', padding:'2px 4px'});
+        document.body.appendChild(fantasma); ini.el.classList.add('seme-origen'); }
+      fantasma.style.left = e.clientX + 'px'; fantasma.style.top = e.clientY + 'px';
+      ex.querySelectorAll('.seme-encima').forEach(n => n.classList.remove('seme-encima'));
+      const el = debajo(e); if (el && +el.dataset.t !== ini.k) el.classList.add('seme-encima');
+      e.preventDefault();
+    });
+    const soltar = e => {
+      if (!ini) return; const k = ini, el = ini.mov ? debajo(e) : null; ini = null; fin();
+      if (!k.mov || !this.seme) return;
+      this.ignorarClick = true; setTimeout(() => this.ignorarClick = false, 50);
+      k.el.classList.remove('seme-origen');
+      if (el && +el.dataset.t !== k.k){ this.seme.sel = null; this.juntarDos(k.k, +el.dataset.t); }
+      else this.dibujarSemejantes();
+    };
+    ex.addEventListener('pointerup', soltar); ex.addEventListener('pointercancel', e => { ini = null; fin(); if (this.seme) this.dibujarSemejantes(); });
   }
   /** ⚙️ Preguntas de las cartas (apagado por defecto): si está apagado, toda carta se aplica sola al tocar dónde usarla. */
   get preguntas(){ return !!this.app.progreso.data.preguntas; }
@@ -386,26 +469,27 @@ class BattleScene extends Scene {
   resultadoDe(c, path){
     // Cartas mecánicas: basta con señalar dónde aplicarlas y se aplican solas (sin preguntar signo ni resultado).
     // «Pasar al otro lado»: el término pasa al lado contrario con el signo cambiado; «Dividir ambos lados»: el número pasa a dividir con su signo.
-    if (CARTAS_AUTOMATICAS.has(c.id)){ this.aplicar(c.apply(this.raiz, path), {carta:c}); return this.seguirCombo(); }
     const correcto = c.apply(this.raiz, path);
-    if (c.preguntaFactores){                                          // factorización: SIEMPRE se elige entre 2 tarjetas (factores bien y mal)
-      const T = c.tarjetas(this.raiz, path, this.app.rng), bien = c.apply(this.raiz, path);
-      this.quiz = {carta:c, correcto:bien, cortas:true, path, factores:true, opciones:this.app.rng.shuffle([{vista:T.bien, ok:true}, {vista:T.mal}])};
+    if (CARTAS_AUTOMATICAS.has(c.id) || !this.preguntas) return this.aplicarYSeguir(correcto, c);   // sin preguntas: basta con tocar dónde
+    if (c.tarjetas){                                                  // factorización y productos notables: 2 tarjetas (bien y mal)
+      const T = c.tarjetas(this.raiz, path, this.app.rng);
+      this.quiz = {carta:c, correcto, cortas:true, path, factores:true, opciones:this.app.rng.shuffle([{vista:T.bien, ok:true}, {vista:T.mal}])};
       this.dibujarProblema(); this.dibujarMano();
-      return this.mensaje(`${c.icon} <b>${c.name}</b>: ¿cuáles son los factores correctos?`, 'amber');
+      return this.mensaje(c.preguntaFactores ? `${c.icon} <b>${c.name}</b>: ¿cuáles son los factores correctos?` : `${c.icon} <b>${c.name}</b>: ¿cuál es el desarrollo correcto?`, 'amber');
     }
-    if (c.opcionesCortas && this.preguntas){                // solo el resultado del grupo, no toda la expresión
+    if (c.opcionesCortas){                // solo el resultado del grupo, no toda la expresión
       const o = c.opcionesCortas(this.raiz, path, this.app.rng, this.ayuda >= 3 ? 1 : 2);
       this.quiz = {carta:c, correcto, cortas:true, path, opciones:this.app.rng.shuffle([{vista:o.correcta, ok:true}, ...o.distractores.map(v => ({vista:v}))])};
       this.dibujarProblema(); this.dibujarMano();
       return this.mensaje(`¿Cuánto da juntar los términos marcados con <b>${c.icon} ${c.name}</b>?`, 'amber');
     }
-    const distr = this.preguntas ? this.dom.distractores(correcto, this.app.rng, this.ayuda >= 3 ? 1 : 2) : [];
-    if (!distr.length) return this.aplicar(correcto, {carta:c});
+    const distr = this.dom.distractores(correcto, this.app.rng, this.ayuda >= 3 ? 1 : 2);
+    if (!distr.length) return this.aplicarYSeguir(correcto, c);
     this.quiz = {carta:c, correcto, opciones:this.app.rng.shuffle([correcto, ...distr])};
     this.dibujarProblema(); this.dibujarMano();
     this.mensaje(`¿Qué queda al aplicar <b>${c.icon} ${c.name}</b>?${this.ayuda >= 2 ? ` <span class="text-zinc-300">${ktMini(c.formula ?? '')}</span>` : ''}`, 'amber');
   }
+  aplicarYSeguir(nueva, c){ this.aplicar(nueva, {carta:c}); this.seguirCombo(); }
   dibujarQuiz(){
     const q = this.quiz;
     const fila = q.opciones.length === 2;                               // 2 opciones: tarjetas en fila (como cartas)
@@ -420,8 +504,11 @@ class BattleScene extends Scene {
       this.combo = 0; this.cadena = null; this.dibujarProblema(); this.dibujarMano();
       return this.mensaje(q.error ?? '❌ Al pasar al otro lado el término cambia de signo: lo que suma pasa restando y lo que resta pasa sumando.', 'rose');
     }
-    if (q.cortas ? q.opciones[i]?.ok : q.opciones[i] === q.correcto) return this.aplicar(q.correcto, {carta:q.carta});
-    this.combo = 0; this.pasos++;
+    if (q.cortas ? q.opciones[i]?.ok : q.opciones[i] === q.correcto){
+      if (q.seme) return this.juntado(q.carta, q.correcto);           // 🧲 la carta sigue activa si quedan semejantes
+      return this.aplicarYSeguir(q.correcto, q.carta);                // en una carta compuesta, sigue con el siguiente paso
+    }
+    this.combo = 0; this.pasos++; this.cadena = null;
     this.dibujarProblema(); this.dibujarMano();
     this.mensaje(`❌ Ese resultado tiene un error (revisa signos, exponentes y coeficientes). Sin energía.`, 'rose');
   }
@@ -441,8 +528,8 @@ class BattleScene extends Scene {
       const carta = this.dom.cartas.get(C.cb.cartas[C.i++]); if (!carta) continue;
       let objs = carta.targets(this.raiz); if (!objs.length) continue;
       if (carta.id === 'div' && this.raiz instanceof Eq){ C.hechos++; return this.resultadoDe(carta, objs[0]); }   // pasa a dividir solo
-      if (carta.id === 'dist' || carta.preguntaFactores){ C.hechos++; this.carta = carta; this.objetivos = objs; this.dibujarProblema(); this.dibujarMano();   // tocar el polinomio
-        return this.mensaje(`🔗 <b>${C.cb.nombre}</b> · paso ${C.i}/${C.cb.cartas.length}: toca el <b>polinomio</b> al que aplicas ${carta.preguntaFactores ? `<b>${carta.name}</b>` : 'la distributiva'}.`, 'amber'); }
+      if (carta.id === 'dist' || carta.tarjetas){ C.hechos++; this.carta = carta; this.objetivos = objs; this.dibujarProblema(); this.dibujarMano();   // tocar el polinomio
+        return this.mensaje(`🔗 <b>${C.cb.nombre}</b> · paso ${C.i}/${C.cb.cartas.length}: toca el <b>${carta.tarjetas && !carta.preguntaFactores ? 'producto' : 'polinomio'}</b> al que aplicas ${carta.tarjetas ? `<b>${carta.name}</b>` : 'la distributiva'}.`, 'amber'); }
       if (carta.id === 'mover' && this.raiz instanceof Eq){
         const conX = n => [...walk(n)].some(([m]) => m instanceof X);
         const utiles = objs.filter(([sd, k]) => { const t = this.raiz.children[sd].terms[k]; return conX(t) ? sd === 1 : conX(this.raiz.children[sd]); });
@@ -454,6 +541,7 @@ class BattleScene extends Scene {
         return this.mensaje(`🔗 <b>${C.cb.nombre}</b> · paso ${C.i}/${C.cb.cartas.length}: toca el término que <b>pasa al otro lado</b>.`, 'amber');
       }
       C.hechos++;
+      if (this.preguntas && !CARTAS_AUTOMATICAS.has(carta.id)) return this.resultadoDe(carta, objs[0]);   // con preguntas, también en la carta compuesta
       this.aplicar(carta.apply(this.raiz, objs[0]), {carta, cadena:true});
       if (this.resuelto || this.cadena !== C) return (this.cadena = null);
     }
@@ -500,7 +588,6 @@ class BattleScene extends Scene {
     if (carta){ this.app.progreso.descubrir('cartas', carta.id);
       if (!this.cadena && this.app.progreso.usoCarta(carta.id) === USOS_MAZO && !this.app.progreso.data.todo) this.aviso(`🔓 ${carta.icon} ${carta.name}: ya la puedes usar en el 🃏 Mazo`); }   // 10 usos desbloquean la carta para el Mazo
     if (this.dom.resuelto(this.raiz)) return this.problemaResuelto();
-    if (carta?.id === 'seme' && carta.targets(this.raiz).length) this.mensaje(this.$('msg').innerHTML + ' · 🧲 Aún puedes juntar otro grupo o usar otra propiedad.', avance > 0 ? 'emerald' : 'zinc');
     this.dibujarProblema(); this.dibujarMano();
   }
   problemaResuelto(){

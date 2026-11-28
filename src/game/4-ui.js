@@ -181,7 +181,7 @@ class BattleScene extends Scene {
       this.cfg.velocidad *= 1 + idx * 0.03;                           // cada mundo es un poco más ágil; la dificultad la ponen sus cálculos
     }
     Object.assign(this.cfg, {velocidad:this.cfg.velocidad * df.vel, vida:this.cfg.vida * df.vida, minimo:Math.round(this.cfg.minimo * df.cantidad), intervalo:this.cfg.intervalo / df.cantidad});
-    this.director = new WaveDirector(this.cfg, this.app.rng);
+    this.director = new WaveDirector(this.cfg, this.app.rng); this.progMax = 0;
     const P = this.app.progreso;
     this.mundo ??= new World({bus:this.bus, loadout:r.loadout, energia:r.energia, base:r.base, extraSoldados:r.extraSoldados, mej:id => P.nivel(id), torreta:P.total('torreta'), soldadosOk:id => this.app.soldadoDesbloqueado(id), perfil:uid => perfilSoldado(P, uid), titular:tipo => titularDe(this.app, tipo), potencia:armaId => efectoPotencia(r, armaId), fx:armaId => fxDisparo(r, armaId), fusionesDe:armaId => (r.fusionesArma ?? []).filter(id => FUSIONES_ARMA[id]?.arma === armaId).length, peloton:this.app.pelotonActivo() ? P.data.peloton : null});
     const clima = r.mision === 1 && r.oleada === 1 ? 'despejado' : this.app.rng.pick(CLIMAS_ROTACION);
@@ -236,7 +236,8 @@ class BattleScene extends Scene {
     let p = 0.7 * Math.min(1, eliminados / total) + 0.3 * Math.min(1, d.problemasResueltos / c.problemas);
     if (c.jefe && (d.jefeT !== null || this.mundo.jefe)) p = Math.min(p, 0.9);
     if (!this.resuelto || this.mundo.enemigos.length) p = Math.min(p, 0.98);
-    return Math.round(100 * p);
+    this.progMax = Math.max(this.progMax ?? 0, Math.round(100 * p));   // la barra nunca retrocede dentro de una oleada
+    return this.progMax;
   }
   get vel(){ return this.app.progreso.data.velocidad ?? 1; }
   hud(){
@@ -660,8 +661,17 @@ class BattleScene extends Scene {
     for (const id of this.mundo.tiposSoldado) if (P.descubrir('soldados', id)) nuevos.push(id);
     return nuevos;
   }
+  /** Avance en la campaña (0 = mundo 1, misión 1 … 19 = último Soberano): sube el ritmo de los soldados. */
+  get avanceCampana(){ const r = this.run; return r.mundo ? MUNDOS_JUEGO.indexOf(mundoDe(r.mundo)) * 5 + (r.mm ?? 0) : Math.min(19, (r.mision ?? 1) - 1); }
+  /** Bono de experiencia de cada tipo de soldado al terminar la oleada: crece con la campaña y con lo bien que se juega.
+      Meta: en la misión 1, cada tipo llega a 1 fusión; al final del mundo 2, jugando bien, hasta 4. */
+  bonoOleadaTipos(){
+    const r = this.run, g = this.avanceCampana, juego = 0.7 + 0.3 * Math.max(0, r.base.vida / r.base.vidaMax), f = (0.85 + 0.25 * g) * juego;
+    for (const t of this.mundo.tiposSoldado){ const nv = r.nivelTipo?.[t] ?? 1; this.ganarXPTipo(t, Math.round(xpTipoSiguiente(nv) * f)); }
+  }
   oleadaTerminada(){
     const r = this.run, nuevos = this.sincronizarCatalogo();
+    this.bonoOleadaTipos();
     if (!r.lab){ this.app.ruta.ganar(XP_RUTA.oleada + (r.oleada === OLEADAS ? XP_RUTA.mision : 0));
     if (r.oleada === OLEADAS) this.app.ruta.contar('misiones'); }   // 🧪 el laboratorio no cuenta para la Ruta
     if (r.oleada === OLEADAS){ const pts = puntosMision(r.mision); this.app.progreso.ganarPuntos(pts); r.puntosMisiones += pts; const m = r.mision; setTimeout(() => this.aviso(`🏅 ¡Misión ${m} cumplida! +${pts} 🔬`), 2700); }

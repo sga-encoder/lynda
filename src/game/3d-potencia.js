@@ -57,10 +57,15 @@ const FUSIONES_ARMA = {};          // id → {id, arma, tipo, tactico, icon, nom
     w++;
   } }
 /** Fusiones de arma que ya se pueden elegir para un arma en esta partida. */
+/** Niveles de potenciadores que pide la siguiente fusión de un arma: 2, 4, 6, 8… */
+const nivelesParaFusion = hechas => 2 + 2 * hechas;
 function fusionesDisponibles(run, armaId){
   const pot = run.potenciadores ?? {}, niveles = PLANTILLAS_POT.reduce((t, p) => t + (pot[`${armaId}:${p.k}`] ?? 0), 0);
+  const hechas = (run.fusionesArma ?? []).filter(id => FUSIONES_ARMA[id]?.arma === armaId).length;
+  if (niveles < nivelesParaFusion(hechas)) return [];
   const tacs = new Set((run.loadout?.tacticos ?? []).map(b => b.id));
-  return Object.values(FUSIONES_ARMA).filter(f => f.arma === armaId && niveles >= 3 && tacs.has(f.tactico) && !(run.fusionesArma ?? []).includes(f.id)).map(f => f.id);
+  return Object.values(FUSIONES_ARMA).filter(f => f.arma === armaId && !(run.fusionesArma ?? []).includes(f.id))
+    .sort((a, b) => tacs.has(b.tactico) - tacs.has(a.tactico)).map(f => f.id);   // primero las de un táctico de tu equipo
 }
 /** Efecto total de los potenciadores para un tipo de soldado (con su arma equipada). */
 function efectoPotencia(run, armaId){

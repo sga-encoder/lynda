@@ -316,4 +316,4 @@ function configOleada(mision, oleada){
   };
 }
 const xpParaNivel = n => 60 + n * 45;
-const xpTipoSiguiente = n => 25 + n * 20;           // XP que necesita un tipo de soldado para subir de nivel
+const xpTipoSiguiente = n => 20 + n * 12;           // XP que necesita un tipo de soldado para subir de nivel

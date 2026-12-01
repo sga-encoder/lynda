@@ -19,6 +19,8 @@ class TutorialJuego {
   get pasosTour(){
     const S = this.S, padre = n => S.$(n)?.parentElement;
     return [
+      [() => S.$('cv'), `📜 <b>${LORE[1].titulo}</b>: ${LORE[1].txt}`],
+      [() => S.$('cv'), `👽 <b>${LORE[2].titulo}</b>: ${LORE[2].txt} <b>Tú</b> estás al mando: tus cálculos son la energía de tu equipo.`],
       [() => S.$('cv'), '👋 <b>¡Bienvenido!</b> Tu base 🏠 está en el centro y los alienígenas llegan desde todas las direcciones. Tus unidades salen a detenerlos… pero solo disparan si tienen <b>⚡ energía</b>. Arrastra el mapa (o usa los botones de abajo) para mirar alrededor.'],
       [() => padre('vida'), '❤️ La <b>vida de tu base</b>. Si llega a cero, pierdes la misión.'],
       [() => padre('energia'), '⚡ La <b>energía</b>: la ganas resolviendo el problema de abajo. Sin energía, tus soldados no disparan.'],

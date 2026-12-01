@@ -31,8 +31,12 @@ class MenuScene extends PartidasScene {
       ${d.mundos?.despertar?.soberano && !d.tutorialAprender ? `<button data-j="aprender" class="flex items-center gap-3 rounded-3xl border-2 border-amber-300 bg-amber-300/10 p-3 text-left touch-manipulation active:scale-[0.98]"><span class="text-4xl">📚</span><span><b class="block text-amber-200">¡Ahora a aprender!</b><span class="text-xs text-zinc-300">Liberaste El Despertar. Te guiamos en tus 3 primeros ejercicios de Aprender; luego practicas lo aprendido aquí, en el juego.</span></span></button>` : ''}
       ${!d.mundos?.despertar?.soberano ? `<button data-j="despertar" class="flex items-center gap-3 rounded-3xl border-2 border-sky-400 bg-sky-400/10 p-3 text-left touch-manipulation active:scale-[0.98]"><span class="text-4xl">🌅</span><span><b class="block text-sky-200">Empieza aquí: El Despertar</b><span class="text-xs text-zinc-300">${(d.mundos?.despertar?.vencidos ?? 0) ? 'Misión 2: vence al Guardián del Despertar.' : 'Misión 1: aprende a jugar paso a paso, con figuras y colores.'}</span></span></button>` : ''}
       <button data-j="jugar" class="${UI.btnP} !min-h-16 text-xl">▶ Jugar</button>
+      <button data-j="historia" class="${UI.btn} !min-h-11 text-sm">📜 La historia: los Cifrados y el Cuerpo Axioma</button>
       ${d.tutorialDespertar ? `<button data-j="tutorial" class="${UI.btn} !min-h-11 text-sm">🔁 Repetir el tutorial (El Despertar guiado)</button>` : ''}
       ${d.todo ? `<button data-j="lab" class="${UI.btn} !min-h-14 border-amber-400/70 text-amber-300">🧪 Laboratorio (modo desarrollador)</button>` : ''}`;
+    else if (paso === 'historia') cuerpo = `
+      <div class="flex items-center gap-2"><button data-j="atras" class="${UI.btn} !min-h-10 !px-3">◂</button><b class="text-lg">📜 La historia</b></div>
+      <div class="grid gap-2">${LORE.map((L, i) => `<div class="${UI.card} flex gap-3"><span class="text-3xl">${vitrina3D() ? icono3D(L.icon, 'block h-9 w-9') : L.icon}</span><div><b class="text-[11px] uppercase tracking-wide text-amber-300">Capítulo ${i + 1}</b><b class="block">${L.titulo}</b><p class="mt-0.5 text-sm text-zinc-300">${L.txt}</p></div></div>`).join('')}</div>`;
     else if (paso === 'modo') cuerpo = `
       <div class="flex items-center gap-2"><button data-j="atras" class="${UI.btn} !min-h-10 !px-3">◂</button><b class="text-lg">1 · Elige un mundo</b></div>
       <div class="grid gap-2">${MUNDOS_JUEGO.map((M, mi) => { const previo = MUNDOS_JUEGO[mi - 1], pasado = !previo || d.todo || d.mundos?.[previo.id]?.soberano;   // el avance es por mundos: hay que liberar el anterior
@@ -42,6 +46,7 @@ class MenuScene extends PartidasScene {
     else if (paso === 'mision'){ const M = mundoDe(this.sel.mundo), pm = d.mundos?.[M.id] ?? {vencidos:0, soberano:false};
       cuerpo = `
       <div class="flex items-center gap-2"><button data-j="atras" class="${UI.btn} !min-h-10 !px-3">◂</button><b class="text-lg">2 · ${M.icon} ${M.nombre}</b></div>
+      ${M.lore ? `<p class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3 text-sm italic text-zinc-300">📜 ${M.lore}</p>` : ''}
       <p class="text-xs text-zinc-400">${M.tutorial ? 'Dos misiones de 3 oleadas: la primera te enseña a jugar paso a paso.' : 'Derrota a los 4 Comandantes (una misión de 5 oleadas cada uno) para enfrentar al Soberano.'}</p>
       <p class="text-xs text-zinc-400">📚 Cada uno también se desbloquea al terminar su tema en la Ruta de aprendizaje.</p>
       <div class="grid gap-2">${M.comandantes.map((C, i) => { const falta = this.app.ruta.hitoJefe(C.id), libre = i <= pm.vencidos && !falta;
@@ -86,10 +91,12 @@ class MenuScene extends PartidasScene {
     const d = this.app.progreso.data, P = this.app.progreso;
     const j = e.target.closest('[data-j]')?.dataset.j;
     if (j === 'jugar'){ this.paso = 'modo'; this.sel = {}; return this.pintar(); }
+    if (j === 'historia'){ this.paso = 'historia'; return this.pintar(); }
     if (j === 'tutorial') return window.repetirTutorial?.();
     if (j === 'despertar') return this.app.iniciarDespertar(Math.min(1, d.mundos?.despertar?.vencidos ?? 0));
     if (j === 'aprender'){ d.tutorialAprender = true; P.guardar(); return window.tutorialAprender?.(); }
     if (j === 'lab' && d.todo) return this.app.go(new LabScene(this.app));
+    if (j === 'atras' && this.paso === 'historia'){ this.paso = null; return this.pintar(); }
     if (j === 'atras'){ this.paso = this.paso === 'dif' ? (this.sel.infinito ? 'ops' : this.sel.mundo ? 'mision' : 'modo') : (this.paso === 'ops' || this.paso === 'mision') ? 'modo' : null; return this.pintar(); }
     const mundo = e.target.closest('[data-mundo]')?.dataset.mundo;
     if (mundo){ this.sel = {mundo}; this.paso = 'mision'; return this.pintar(); }

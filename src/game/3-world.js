@@ -11,7 +11,7 @@
    ===================================================================== */
 const MUNDO = {W:600, H:600, suelo:172, base:{x:300, y:300, r:24, w:46}, radio:290};
 const distP = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const VIDA_ALIEN = 3.2;          // los alienígenas aguantan varios disparos (se ve la pelea)
+const VIDA_ALIEN = 5;            // aguantan bastantes disparos: sin potenciadores la pelea dura          // los alienígenas aguantan varios disparos (se ve la pelea)
 
 class Pool {
   #libres = []; #crear;
@@ -158,14 +158,14 @@ class WaveDirector {
     }
     if (!(this.faltaProblema(m) || this.generados < this.cfg.minimo) || (this.t -= dt) > 0) return;
     this.t = this.cfg.intervalo * (0.7 + this.rng.next() * 0.6) * (this.generados >= this.cfg.minimo ? BALANCE.esperaExtra : 1);
-    if (m.enemigos.length >= 24) return;
+    if (m.enemigos.length >= 36) return;
     this.generados++;
     const t = this.cfg.t, voladores = m.enemigos.filter(e => e.vuela).length;
     const esAire = id => AIRE_FORMAS.includes(FORMA_DE[id] ?? id);
     const opciones = [...TABLA_APARICION, ...(this.cfg.extra ?? [])].filter(([id, desde]) => t >= desde && (voladores < 7 || !esAire(id)));
     let r = this.rng.next() * opciones.reduce((s, o) => s + o[2], 0), id = opciones[0][0];
     for (const [k, , w] of opciones){ if ((r -= w) <= 0){ id = k; break; } }
-    const grupo = Math.min(24 - m.enemigos.length, 1 + this.rng.int(0, Math.floor((this.cfg.q ?? t) / 2))), ang = this.rng.next() * Math.PI * 2;
+    const grupo = Math.min(36 - m.enemigos.length, 2 + this.rng.int(0, 1 + Math.floor((this.cfg.q ?? t) / 1.5))), ang = this.rng.next() * Math.PI * 2;
     for (let g = 0; g < grupo; g++){
       const e = ponerEnBorde(ENEMIGOS[id](0, this.cfg), ang + (g - grupo / 2) * 0.08);
       if (!e.armas.length && !e.jefe && this.rng.next() < Math.min(0.95, BALANCE.disparan + 0.05 * (this.cfg.q ?? t)))   // casi todos disparan (se ve la pelea)

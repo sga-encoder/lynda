@@ -14,15 +14,25 @@ const variante = (id, base, extra) => (pos, c) => {
 /* Ataques únicos (uno por Comandante). `arma` usa los tipos del mundo: roca, acido, laser, rayo, bomba,
    invocar, y los nuevos lluvia (varias rocas), pulso (onda a los soldados cercanos), drenar (roba ⚡),
    blindar (armadura temporal) y curar (cura a sus aliados). */
+/* ---------- Historia (lore) ---------- */
+const LORE = [
+  {icon:'🌌', titulo:'El universo tiene reglas', txt:'Año 2187. La humanidad descubrió que todo el universo funciona con <b>reglas</b>: las propiedades de las matemáticas. Quien las entiende puede convertirlas en energía.'},
+  {icon:'🏠', titulo:'La Base Axioma', txt:'En el centro de cada planeta seguro hay una <b>Base Axioma</b>: una estación que transforma cada paso de cálculo bien hecho en <b>⚡ energía</b>. Con esa energía disparan las armas, vuelan las naves y se cierran las heridas.'},
+  {icon:'👽', titulo:'Los Cifrados', txt:'Pero cada vez que alguien rompe una regla, en algún rincón del espacio nace un <b>Cifrado</b>: un alienígena hecho de errores. Se alimentan del desorden y quieren apagar las Bases Axioma para que nadie vuelva a calcular.'},
+  {icon:'🪖', titulo:'El Cuerpo Axioma', txt:'Para defender las bases existe el <b>Cuerpo Axioma</b>: <b>Terrestres</b> que sostienen el frente, <b>Pilotos</b> que patrullan el cielo, <b>Ingenieros</b> que reparan lo imposible, <b>Médicos</b> que nunca dejan a nadie atrás y <b>Bombarderos</b> que custodian la base con su artillería.'},
+  {icon:'🧮', titulo:'Tú: al mando de la base', txt:'Ellos pelean, pero no pueden calcular. Tú sí. Eres quien está <b>al mando de la base</b>: cada propiedad que aplicas bien es energía para tu equipo. Si te equivocas, los Cifrados se hacen más fuertes.'},
+  {icon:'🌅', titulo:'El Despertar', txt:'Todo cadete empieza en la academia de <b>El Despertar</b>, donde las reglas se aprenden con figuras y colores, sin números. Allí el Comandante Formas pone a prueba a los nuevos… y el Guardián decide quién está listo.'},
+  {icon:'🪐', titulo:'Los cuatro mundos', txt:'Más allá esperan los Soberanos de los Cifrados: el <b>Rey Cifrador</b> en el Planeta Ábaco, la <b>Emperatriz Potencia</b> en la Nebulosa Exponencial, el <b>Señor Derivante</b> en el Cinturón Tangente y el <b>Gran Acumulador</b> en el Abismo Integral. Libera cada mundo, aprende sus reglas… y devuelve el orden al universo.'},
+];
 const MUNDOS_JUEGO = [
   // Mundo 0: se juega desde el primer momento. Sin números: álgebra con figuras y colores. 2 misiones (la 1.ª es el tutorial).
-  {id:'despertar', icon:'🌅', nombre:'El Despertar', eje:'Figuras y colores', dominio:'desp', tutorial:true, oleadas:3, cielo:['#0c4a6e', '#f59e0b'],
+  {id:'despertar', icon:'🌅', nombre:'El Despertar', eje:'Figuras y colores', dominio:'desp', tutorial:true, oleadas:3, lore:'La academia del Cuerpo Axioma. Aquí los cadetes descubren que las reglas funcionan incluso sin números: con figuras y colores. Cifrados jóvenes y torpes ponen a prueba a los nuevos.', cielo:['#0c4a6e', '#f59e0b'],
     soberano:{id:'guardian', name:'Guardián del Despertar', forma:'mente', color:'#38bdf8', desc:'Custodia la balanza: lanza figuras y se protege con su escudo de colores.'},
     comandantes:[
       {id:'formas', name:'Comandante Formas', forma:'escudero', color:'#f472b6', ataque:{nombre:'Lluvia de figuras', desc:'Deja caer 2 figuras sobre tus soldados.', arma:{tipo:'lluvia', rango:180, cd:6, dmg:1, n:2, objetivo:'soldados'}},
         enemigos:[['triangulin', 'Triangulín', 'explorador', 0.55, 0.8, {}, 'Una figura curiosa: lenta y frágil.'], ['circulin', 'Circulín', 'saltador', 0.6, 0.8, {}, 'Rueda a saltitos hacia la base.']]},
     ]},
-  {id:'abaco', icon:'🧱', nombre:'Planeta Ábaco', eje:'Fundamentos', dominio:'fund', cielo:['#1e1b4b', '#7c2d12'],
+  {id:'abaco', icon:'🧱', nombre:'Planeta Ábaco', eje:'Fundamentos', dominio:'fund', lore:'El primer planeta que perdió la humanidad. El Rey Cifrador desordenó sus números: los signos se confunden, las ecuaciones no cierran y los polinomios están revueltos. Recupera su base despejando, simplificando y factorizando.', cielo:['#1e1b4b', '#7c2d12'],
     soberano:{id:'cifrador', name:'Rey Cifrador', forma:'coloso', color:'#fbbf24', desc:'Gobierna los números: combina la lluvia de cifras, la onda divisora, sus fracciones y su coraza de factores.'},
     comandantes:[
       {id:'sumador', name:'Comandante Sumador', forma:'blindado', color:'#facc15', ataque:{nombre:'Lluvia de sumandos', desc:'Lanza 3 rocas a la vez sobre tus soldados.', arma:{tipo:'lluvia', rango:200, cd:4.5, dmg:2, n:3, objetivo:'soldados'}},
@@ -34,7 +44,7 @@ const MUNDOS_JUEGO = [
       {id:'factor', name:'Comandante Factor', forma:'coloso', color:'#a3e635', ataque:{nombre:'Coraza común', desc:'Se cubre con armadura temporal (factor común).', arma:{tipo:'blindar', cd:9, dur:4}},
         enemigos:[['primo', 'Primo', 'saltador', 1, 1.3, {}, 'Indivisible y muy rápido.'], ['multiplo', 'Múltiplo', 'nave', 1.1, 1, {}, 'Nave que suelta copias de sí misma.']]},
     ]},
-  {id:'nebulosa', icon:'🔺', nombre:'Nebulosa Exponencial', eje:'Potencias, raíces, log y trig', dominio:'alg', cielo:['#2e1065', '#be185d'],
+  {id:'nebulosa', icon:'🔺', nombre:'Nebulosa Exponencial', eje:'Potencias, raíces, log y trig', dominio:'alg', lore:'Una nube donde todo crece sin control. La Emperatriz Potencia eleva a sus Cifrados una y otra vez. Solo quien domina potencias, raíces, logaritmos y trigonometría puede ponerla en su lugar.', cielo:['#2e1065', '#be185d'],
     soberano:{id:'potencia', name:'Emperatriz Potencia', forma:'reina', color:'#e879f9', desc:'Eleva todo: láser radical, robo de energía, ondas senoidales y curación exponencial.'},
     comandantes:[
       {id:'radical', name:'Comandante Radical', forma:'acorazado', color:'#c084fc', ataque:{nombre:'Raíz láser', desc:'Láser doble y rápido contra la base.', arma:{tipo:'laser', rango:260, cd:1.6, dmg:2.5, objetivo:'base'}},
@@ -46,7 +56,7 @@ const MUNDOS_JUEGO = [
       {id:'senoidal', name:'Comandante Senoidal', forma:'reina', color:'#22d3ee', ataque:{nombre:'Onda seno', desc:'Escupe ácido en ondas sobre tus soldados.', arma:{tipo:'acido', rango:150, cd:1.6, dmg:1.8, objetivo:'soldados'}},
         enemigos:[['coseno', 'Coseno', 'saltador', 1.1, 1.1, {}, 'Va y viene: salta sobre las filas.'], ['tangente', 'Tangente', 'bombardero', 1.1, 1, {}, 'Se dispara al infinito y bombardea.']]},
     ]},
-  {id:'cinturon', icon:'📈', nombre:'Cinturón Tangente', eje:'Cálculo diferencial', dominio:'dif', cielo:['#052e16', '#0e7490'],
+  {id:'cinturon', icon:'📈', nombre:'Cinturón Tangente', eje:'Cálculo diferencial', dominio:'dif', lore:'Un anillo de asteroides en cambio constante. El Señor Derivante controla la velocidad de todo lo que se mueve. Para vencerlo hay que medir el cambio: derivar.', cielo:['#052e16', '#0e7490'],
     soberano:{id:'derivante', name:'Señor Derivante', forma:'acorazado', color:'#34d399', desc:'Domina el cambio: ondas límite, rocas de pendiente, láser en cadena y lluvia de extremos.'},
     comandantes:[
       {id:'limite', name:'Comandante Límite', forma:'mente', color:'#2dd4bf', ataque:{nombre:'Tender a cero', desc:'Onda que golpea a los soldados que se acercan.', arma:{tipo:'pulso', rango:85, cd:4.5, dmg:3}},
@@ -58,7 +68,7 @@ const MUNDOS_JUEGO = [
       {id:'extremo', name:'Comandante Extremo', forma:'reina', color:'#facc15', ataque:{nombre:'Máximo y mínimo', desc:'Lluvia de 4 rocas sobre tus soldados.', arma:{tipo:'lluvia', rango:220, cd:5, dmg:2, n:4, objetivo:'soldados'}},
         enemigos:[['maximo', 'Máximo', 'escudero', 1.4, 0.9, {escudo:0.5}, 'En la cima: difícil de bajar.'], ['minimo', 'Mínimo', 'excavador', 1, 1.2, {}, 'Va por lo más bajo, bajo tierra.']]},
     ]},
-  {id:'abismo', icon:'∫', nombre:'Abismo Integral', eje:'Cálculo integral', dominio:'int', cielo:['#0c0a09', '#4c1d95'],
+  {id:'abismo', icon:'∫', nombre:'Abismo Integral', eje:'Cálculo integral', dominio:'int', lore:'El lugar más profundo del universo, donde el Gran Acumulador junta todo lo que los Cifrados robaron. Para recuperarlo hay que deshacer el cambio: integrar.', cielo:['#0c0a09', '#4c1d95'],
     soberano:{id:'acumulador', name:'Gran Acumulador', forma:'mente', color:'#a78bfa', desc:'Acumula todo: invoca primitivas, se blinda, bombardea particiones y drena la energía.'},
     comandantes:[
       {id:'primitiva', name:'Comandante Primitiva', forma:'reina', color:'#c4b5fd', ataque:{nombre:'Antiderivada', desc:'Invoca Constantes C sin parar.', arma:{tipo:'invocar', invoca:'constante', cd:5}},

@@ -307,8 +307,8 @@ function configOleada(mision, oleada){
   return {
     t, q,
     problemas: 1 + (oleada === OLEADAS && mision > 1 ? 1 : 0),
-    minimo: 7 + Math.round(q * 2),
-    intervalo: Math.max(0.6, 3.0 - q * 0.2),
+    minimo: 16 + Math.round(q * 5),                                  // muchos más alienígenas por oleada (se ve la batalla)
+    intervalo: Math.max(0.5, 2.0 - q * 0.18),
     velocidad: 1 + q * 0.07,
     vida: 1 + q * 0.14,
     jefeVida: mision === 1 ? 0.55 : 0.6,                            // el primer jefe es más suave

@@ -15,6 +15,13 @@ const variante = (id, base, extra) => (pos, c) => {
    invocar, y los nuevos lluvia (varias rocas), pulso (onda a los soldados cercanos), drenar (roba ⚡),
    blindar (armadura temporal) y curar (cura a sus aliados). */
 const MUNDOS_JUEGO = [
+  // Mundo 0: se juega desde el primer momento. Sin números: álgebra con figuras y colores. 2 misiones (la 1.ª es el tutorial).
+  {id:'despertar', icon:'🌅', nombre:'El Despertar', eje:'Figuras y colores', dominio:'desp', tutorial:true, oleadas:3, cielo:['#0c4a6e', '#f59e0b'],
+    soberano:{id:'guardian', name:'Guardián del Despertar', forma:'mente', color:'#38bdf8', desc:'Custodia la balanza: lanza figuras y se protege con su escudo de colores.'},
+    comandantes:[
+      {id:'formas', name:'Comandante Formas', forma:'escudero', color:'#f472b6', ataque:{nombre:'Lluvia de figuras', desc:'Deja caer 2 figuras sobre tus soldados.', arma:{tipo:'lluvia', rango:180, cd:6, dmg:1, n:2, objetivo:'soldados'}},
+        enemigos:[['triangulin', 'Triangulín', 'explorador', 0.55, 0.8, {}, 'Una figura curiosa: lenta y frágil.'], ['circulin', 'Circulín', 'saltador', 0.6, 0.8, {}, 'Rueda a saltitos hacia la base.']]},
+    ]},
   {id:'abaco', icon:'🧱', nombre:'Planeta Ábaco', eje:'Fundamentos', dominio:'fund', cielo:['#1e1b4b', '#7c2d12'],
     soberano:{id:'cifrador', name:'Rey Cifrador', forma:'coloso', color:'#fbbf24', desc:'Gobierna los números: combina la lluvia de cifras, la onda divisora, sus fracciones y su coraza de factores.'},
     comandantes:[
@@ -64,6 +71,9 @@ const MUNDOS_JUEGO = [
         enemigos:[['asintota', 'Asíntota', 'caza', 1.2, 1.1, {}, 'Se acerca sin llegar… y dispara.'], ['divergente', 'Divergente', 'portadrones', 1.2, 1, {}, 'Lanza drones sin fin.']]},
     ]},
 ];
+/** ¿La misión `mm` del mundo es la del Soberano? (El Despertar tiene 1 Comandante; los demás, 4.) */
+const esSoberano = (M, mm) => mm >= M.comandantes.length;
+const jefeMision = (M, mm) => esSoberano(M, mm) ? M.soberano : M.comandantes[mm];
 /** Tema de la Ruta que desbloquea a cada Comandante y Soberano (además de vencer al anterior). */
 const RUTA_COMANDANTES = {
   sumador:'#/f/signos', divisor:'#/f/multdiv', fraccionario:'#/f/fracciones', factor:'#/f/factorizacion', cifrador:'#/f/cuadraticas',
@@ -81,12 +91,12 @@ for (const [mi, M] of MUNDOS_JUEGO.entries()){
       INFO_EXTRA[id] = {name, desc, mundo:M.id, grupo:'comun'}; FORMA_DE[id] = base;
       COLOR_ENEMIGO[id] = C.color;
     }
-    const nivel = 1 + mi * 0.08 + ci * 0.1;                             // los jefes crecen poco: lo difícil son los cálculos
+    const nivel = M.tutorial ? 0.45 : 1 + (mi - 1) * 0.08 + ci * 0.1;                             // los jefes crecen poco: lo difícil son los cálculos
     ENEMIGOS[C.id] = variante(C.id, C.forma, c => ({jefe:true, comandante:true, name:C.name, color:C.color, vida:90 * nivel * jv(c), escala:2.1, xp:45, armas:[{...C.ataque.arma}, {tipo:'acido', rango:110, cd:3, dmg:1.5 * nivel, objetivo:'soldados'}]}));
     INFO_EXTRA[C.id] = {name:C.name, desc:`${C.ataque.nombre}: ${C.ataque.desc}`, mundo:M.id, grupo:'comandante'};
     COLOR_ENEMIGO[C.id] = C.color;
   });
-  const S = M.soberano, nivel = 1.3 + mi * 0.1;
+  const S = M.soberano, nivel = M.tutorial ? 0.6 : 1.3 + (mi - 1) * 0.1;
   ENEMIGOS[S.id] = variante(S.id, S.forma, c => ({jefe:true, soberano:true, name:S.name, color:S.color, vida:115 * nivel * jv(c), escala:2.8, xp:120, armas:M.comandantes.map(C => ({...C.ataque.arma, cd:C.ataque.arma.cd * 1.9}))}));
   INFO_EXTRA[S.id] = {name:S.name, desc:S.desc, mundo:M.id, grupo:'soberano'};
   COLOR_ENEMIGO[S.id] = S.color;

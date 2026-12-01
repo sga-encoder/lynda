@@ -408,32 +408,33 @@ function ejerciciosInicio(){
     ['Pon la ficha de fracción y llénala: x arriba y 2 abajo (toca un espacio para elegirlo).', 'frac{x}{2}', ['frac', 'x', '2']]];
   return [{src:'Bienvenida', p:'\\text{5 pasos para empezar}', steps:P.map(([q, a, k], i) => ({q, a:[a], k, orden:true, w:['Las fichas se tocan o se arrastran al lienzo.', 'Cifras seguidas = un solo número.', 'Un número junto a una letra es un coeficiente.', 'Los signos van entre las fichas.', 'Las fichas con espacios guardan otras fichas adentro.'][i], h:q}))}];
 }
+/** Primera vez que se abre la app: directo a jugar El Despertar (su misión 1 es el tutorial interactivo). */
 function mostrarBienvenida(){
   if (store.get('bienvenida-vista')) return;
-  const key = 'z-inicio-0', capa = document.createElement('div');
-  capa.id = 'bienvenida'; capa.className = 'fixed inset-0 z-[75] flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4';
-  capa.innerHTML = `<div class="max-h-[100dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-stone-50 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl dark:bg-zinc-950">
-    <div class="flex items-center gap-2"><b class="flex-1 text-xl">${icono3D('🧩')} ¡Bienvenido! 5 pasos prácticos</b><button data-bienvenida="saltar" class="${C.btn} !min-h-9 !px-3 !text-xs">Omitir</button></div>
-    <p class="mt-1 text-sm text-stone-600 dark:text-zinc-400">En cada paso primero <b>mira cómo se hace</b> y luego hazlo tú: te iremos señalando qué tocar. Solo se muestra esta vez.</p>
-    <div data-video class="mt-2"></div>
-    <div class="mt-2">${legoCard(legoEx(key), key, 0)}</div>
-    <button data-bienvenida="listo" class="${C.btnP} mt-3 w-full" style="display:none">🎉 ¡Listo! Empezar</button></div>`;
-  document.body.appendChild(capa); delete LEGO[key]; renderMath(capa); renderLego(key);
-  const video = capa.querySelector('[data-video]'), card = capa.querySelector(`[data-lego="${key}"]`);
-  let pasoVisto = -1, viendo = false;
-  // Cada paso: primero el video corto (la respuesta armándose ficha por ficha), luego «¡Ahora tú!» y la guía sobre las fichas reales
-  const mostrarVideo = i => { const s = legoEx(key).steps[i]; viendo = true; card.classList.add('hidden');
-    video.innerHTML = `<div class="rounded-2xl border-2 border-violet-400 bg-violet-50 p-3 dark:border-violet-700 dark:bg-violet-950/40"><b class="text-sm">▶ Paso ${i + 1} de 5 · mira cómo se hace</b><p class="mb-2 text-sm">${s.q}</p>${videoGuia(s.a[0])}
-      <button data-ahora class="${C.btnP} mt-3 w-full">¡Ahora tú! ▸</button></div>`; renderMath(video); };
-  const cerrar = () => { store.set('bienvenida-vista', true); Guia.detener(); capa.remove(); delete LEGO_HOOKS[key]; };
-  const vigilar = setInterval(() => { if (!capa.isConnected) return clearInterval(vigilar);
-    const st = legoState(key), total = legoEx(key).steps.length;
-    if (st.step >= total){ video.innerHTML = ''; card.classList.remove('hidden'); capa.querySelector('[data-bienvenida="listo"]').style.display = ''; store.set('bienvenida-vista', true); return; }
-    if (st.step !== pasoVisto){ pasoVisto = st.step; Guia.detener(); mostrarVideo(st.step); } }, 300);
-  capa.addEventListener('click', e => {
-    if (e.target.closest('[data-ahora]')){ viendo = false; video.innerHTML = ''; card.classList.remove('hidden'); card.scrollIntoView({block:'start', behavior:'smooth'}); return Guia.iniciar(key); }
-    if (e.target.closest('[data-bienvenida]')) cerrar(); });
+  store.set('bienvenida-vista', true);
+  location.hash = '#/jugar';
+  setTimeout(() => { abrirJuego(); JUEGO?.iniciarDespertar(0); }, 400);
 }
+/** Después de El Despertar: el tutorial guía los 3 primeros ejercicios de Aprender (la mano señala y tú respondes). */
+function tutorialAprender(){
+  const T = FUND[0], keys = [0, 1, 2].map(k => `f-${T.id}-${k}`);
+  location.hash = `#/f/${T.id}`;
+  let i = 0;
+  const banner = document.createElement('div');
+  banner.className = 'fixed inset-x-3 top-[max(.75rem,env(safe-area-inset-top))] z-[95] mx-auto flex max-w-md items-center gap-2 rounded-2xl bg-amber-300 px-3 py-2 text-sm font-bold text-zinc-950 shadow-xl';
+  const cerrar = () => { Guia.detener(); banner.remove(); };
+  const pintar = () => { banner.innerHTML = `<span class="flex-1">🎓 Tutorial de Aprender · ejercicio ${i + 1} de 3: sigue la mano</span><button class="rounded-xl bg-zinc-950 px-2 py-1 text-xs text-amber-300">Omitir</button>`; banner.querySelector('button').onclick = cerrar; };
+  const siguiente = () => {
+    if (i >= keys.length){ banner.innerHTML = '<span class="flex-1">🎉 ¡Listo! Ya sabes usar Aprender. Practica lo aprendido en el juego 🎮.</span>'; setTimeout(() => banner.remove(), 4500); return; }
+    pintar();
+    const card = document.querySelector(`[data-lego="${keys[i]}"]`);
+    if (!card) return setTimeout(siguiente, 300);                     // la página aún se está pintando
+    card.scrollIntoView({block:'start', behavior:'smooth'});
+    Guia.iniciar(keys[i], {alTerminar:() => { i++; setTimeout(siguiente, 700); }});
+  };
+  document.body.appendChild(banner); pintar(); setTimeout(siguiente, 700);
+}
+window.tutorialAprender = tutorialAprender;
 /** Bandeja falsa (igual a la real) para la demostración del menú. */
 function menuDemo(modo){
   const cats = [['🔢','Números'],['𝑥','Variables'],['±','Signos'],['ƒ','Funciones'],['🧩','Agrupar']];

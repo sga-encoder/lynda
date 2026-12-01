@@ -111,7 +111,21 @@ const Guia = (() => {
     b.style.left = `${Math.max(12, Math.min(innerWidth - bw - 12, r.left + r.width / 2 - bw / 2))}px`; b.style.width = `${bw}px`;
     b.style.top = `${arriba ? r.top - bh - 18 : Math.min(innerHeight - bh - 8, r.bottom + 64)}px`;
   }
+  /** Guía libre (juego): oscurece todo salvo `el`, con la mano y una burbuja; `boton` agrega un botón en la burbuja. */
+  function foco(el, txt, {boton = null, arrastrar = false, mano = true} = {}){
+    const c = capa(); if (!el){ c.style.display = 'none'; return; } c.style.display = '';
+    const r = el.getBoundingClientRect(), pad = 6, hueco = c.querySelector('[data-hueco]'), aro = c.querySelector('[data-aro]');
+    for (const n of [hueco, aro]){ n.setAttribute('x', r.left - pad); n.setAttribute('y', r.top - pad); n.setAttribute('width', r.width + pad * 2); n.setAttribute('height', r.height + pad * 2); }
+    const m = c.querySelector('[data-mano]'); m.style.display = mano ? '' : 'none'; m.style.left = `${r.left + r.width / 2 - 12}px`; m.style.top = `${r.top + r.height / 2 - 4}px`; m.classList.toggle('guia-arrastra', arrastrar);
+    const b = c.querySelector('[data-burbuja]'), html = txt + (boton ? `<button data-guia-sig class="mt-2 block w-full rounded-xl bg-zinc-950 px-3 py-2 text-sm font-black text-amber-300">${boton}</button>` : '');
+    if (b.dataset.html !== html){ b.dataset.html = html; b.innerHTML = html; }
+    b.style.pointerEvents = boton ? 'auto' : 'none';
+    const bh = b.offsetHeight || 60, bw = Math.min(300, innerWidth - 24), arriba = r.top - bh - 18 > 8, abajo = r.bottom + bh + 64 < innerHeight;
+    b.style.left = `${Math.max(12, Math.min(innerWidth - bw - 12, r.left + r.width / 2 - bw / 2))}px`; b.style.width = `${bw}px`;
+    b.style.top = `${abajo && !arriba ? r.bottom + 56 : arriba ? r.top - bh - 18 : Math.max(8, innerHeight / 2 - bh / 2)}px`;
+  }
+  const ocultar = () => document.getElementById('guia3d')?.remove();
   function iniciar(key, opciones = {}){ detener(); G = {key, ...opciones}; G.timer = setInterval(paso, 160); paso(); }
   function detener(){ if (!G) return; clearInterval(G.timer); G = null; document.getElementById('guia3d')?.remove(); }
-  return {iniciar, detener, activa:() => G?.key};
+  return {iniciar, detener, foco, ocultar, activa:() => G?.key};
 })();

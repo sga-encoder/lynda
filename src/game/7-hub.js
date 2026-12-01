@@ -28,22 +28,25 @@ class MenuScene extends PartidasScene {
     if (!paso) cuerpo = `
       <div class="text-center"><div class="text-6xl">👽🛸</div><h2 class="mt-1 text-3xl font-black tracking-tight">Defensa Algebraica</h2>
         <p class="mt-1 text-sm text-zinc-400">Resuelve con cartas de propiedades para dar energía a tus soldados.</p></div>
+      ${d.mundos?.despertar?.soberano && !d.tutorialAprender ? `<button data-j="aprender" class="flex items-center gap-3 rounded-3xl border-2 border-amber-300 bg-amber-300/10 p-3 text-left touch-manipulation active:scale-[0.98]"><span class="text-4xl">📚</span><span><b class="block text-amber-200">¡Ahora a aprender!</b><span class="text-xs text-zinc-300">Liberaste El Despertar. Te guiamos en tus 3 primeros ejercicios de Aprender; luego practicas lo aprendido aquí, en el juego.</span></span></button>` : ''}
+      ${!d.mundos?.despertar?.soberano ? `<button data-j="despertar" class="flex items-center gap-3 rounded-3xl border-2 border-sky-400 bg-sky-400/10 p-3 text-left touch-manipulation active:scale-[0.98]"><span class="text-4xl">🌅</span><span><b class="block text-sky-200">Empieza aquí: El Despertar</b><span class="text-xs text-zinc-300">${(d.mundos?.despertar?.vencidos ?? 0) ? 'Misión 2: vence al Guardián del Despertar.' : 'Misión 1: aprende a jugar paso a paso, con figuras y colores.'}</span></span></button>` : ''}
       <button data-j="jugar" class="${UI.btnP} !min-h-16 text-xl">▶ Jugar</button>
       ${d.todo ? `<button data-j="lab" class="${UI.btn} !min-h-14 border-amber-400/70 text-amber-300">🧪 Laboratorio (modo desarrollador)</button>` : ''}`;
     else if (paso === 'modo') cuerpo = `
       <div class="flex items-center gap-2"><button data-j="atras" class="${UI.btn} !min-h-10 !px-3">◂</button><b class="text-lg">1 · Elige un mundo</b></div>
-      <div class="grid gap-2">${MUNDOS_JUEGO.map(M => { const libre = ok.some(t => t.dominio.id === M.dominio), pm = d.mundos?.[M.id] ?? {vencidos:0, soberano:false};
-        return tarjetaBtn(`data-mundo="${M.id}"`, libre ? M.icon : '🔒', M.nombre, libre ? `${M.eje} · ${pm.soberano ? '👑 liberado' : `${pm.vencidos}/4 Comandantes`}` : `🔒 ${M.eje}: se desbloquea en la Ruta`, false, !libre); }).join('')}
+      <div class="grid gap-2">${MUNDOS_JUEGO.map((M, mi) => { const previo = MUNDOS_JUEGO[mi - 1], pasado = !previo || d.todo || d.mundos?.[previo.id]?.soberano;   // el avance es por mundos: hay que liberar el anterior
+        const libre = pasado && ok.some(t => t.dominio.id === M.dominio), pm = d.mundos?.[M.id] ?? {vencidos:0, soberano:false};
+        return tarjetaBtn(`data-mundo="${M.id}"`, libre ? M.icon : '🔒', M.nombre, libre ? `${M.eje} · ${pm.soberano ? '👑 liberado' : `${pm.vencidos}/${M.comandantes.length} ${M.comandantes.length === 1 ? 'Comandante' : 'Comandantes'}`}` : !pasado ? `🔒 Libera antes ${previo.icon} ${previo.nombre}` : `🔒 ${M.eje}: se desbloquea en la Ruta`, false, !libre); }).join('')}
         ${tarjetaBtn('data-modo="infinito"', '♾️', 'Modo infinito', 'Misiones sin fin; tú eliges qué operaciones salen.')}</div>`;
     else if (paso === 'mision'){ const M = mundoDe(this.sel.mundo), pm = d.mundos?.[M.id] ?? {vencidos:0, soberano:false};
       cuerpo = `
       <div class="flex items-center gap-2"><button data-j="atras" class="${UI.btn} !min-h-10 !px-3">◂</button><b class="text-lg">2 · ${M.icon} ${M.nombre}</b></div>
-      <p class="text-xs text-zinc-400">Derrota a los 4 Comandantes (una misión de 5 oleadas cada uno) para enfrentar al Soberano.</p>
+      <p class="text-xs text-zinc-400">${M.tutorial ? 'Dos misiones de 3 oleadas: la primera te enseña a jugar paso a paso.' : 'Derrota a los 4 Comandantes (una misión de 5 oleadas cada uno) para enfrentar al Soberano.'}</p>
       <p class="text-xs text-zinc-400">📚 Cada uno también se desbloquea al terminar su tema en la Ruta de aprendizaje.</p>
       <div class="grid gap-2">${M.comandantes.map((C, i) => { const falta = this.app.ruta.hitoJefe(C.id), libre = i <= pm.vencidos && !falta;
           return tarjetaBtn(`data-mm="${i}"`, i < pm.vencidos ? '✅' : libre ? '🎖️' : '🔒', C.name, libre || i < pm.vencidos ? `${C.ataque.nombre}: ${C.ataque.desc}` : falta ? `📚 Termina «${falta.titulo.split(': ').pop()}» en la Ruta${i > pm.vencidos ? ' y vence al anterior' : ''}` : 'Vence al Comandante anterior', false, !libre && i >= pm.vencidos); }).join('')}
-        ${(() => { const falta = this.app.ruta.hitoJefe(M.soberano.id), libre = pm.vencidos >= 4 && !falta;
-          return tarjetaBtn('data-mm="4"', libre ? '👑' : '🔒', M.soberano.name, libre ? M.soberano.desc : falta ? `📚 Termina «${falta.titulo.split(': ').pop()}» en la Ruta${pm.vencidos < 4 ? ' y derrota a los 4 Comandantes' : ''}` : 'Derrota a los 4 Comandantes para enfrentarlo', false, !libre); })()}</div>`; }
+        ${(() => { const falta = this.app.ruta.hitoJefe(M.soberano.id), libre = pm.vencidos >= M.comandantes.length && !falta;
+          return tarjetaBtn(`data-mm="${M.comandantes.length}"`, libre ? '👑' : '🔒', M.soberano.name, libre ? M.soberano.desc : falta ? `📚 Termina «${falta.titulo.split(': ').pop()}» en la Ruta${pm.vencidos < M.comandantes.length ? ` y derrota a los ${M.comandantes.length} Comandantes` : ''}` : `Derrota a ${M.comandantes.length === 1 ? 'su Comandante' : `los ${M.comandantes.length} Comandantes`} para enfrentarlo`, false, !libre); })()}</div>`; }
     else if (paso === 'ops') { const mazo = new Set(d.mazoInfinito ?? []);
       cuerpo = `
       <div class="flex items-center gap-2"><button data-j="atras" class="${UI.btn} !min-h-10 !px-3">◂</button><b class="text-lg">2 · ¿Qué operaciones salen?</b></div>
@@ -82,6 +85,8 @@ class MenuScene extends PartidasScene {
     const d = this.app.progreso.data, P = this.app.progreso;
     const j = e.target.closest('[data-j]')?.dataset.j;
     if (j === 'jugar'){ this.paso = 'modo'; this.sel = {}; return this.pintar(); }
+    if (j === 'despertar') return this.app.iniciarDespertar(Math.min(1, d.mundos?.despertar?.vencidos ?? 0));
+    if (j === 'aprender'){ d.tutorialAprender = true; P.guardar(); return window.tutorialAprender?.(); }
     if (j === 'lab' && d.todo) return this.app.go(new LabScene(this.app));
     if (j === 'atras'){ this.paso = this.paso === 'dif' ? (this.sel.infinito ? 'ops' : this.sel.mundo ? 'mision' : 'modo') : (this.paso === 'ops' || this.paso === 'mision') ? 'modo' : null; return this.pintar(); }
     const mundo = e.target.closest('[data-mundo]')?.dataset.mundo;
@@ -240,7 +245,7 @@ class LabScene extends Scene {
       ${msg ? `<p class="rounded-xl bg-zinc-900 px-3 py-2 text-sm text-emerald-300">${msg}</p>` : ''}
       <b class="text-sm">1 · Dónde</b>
       <div class="flex flex-wrap gap-1.5">${MUNDOS_JUEGO.map(m => chip(`data-mundo="${m.id}"`, c.mundo === m.id, `${m.icon} ${m.nombre}`)).join('')}</div>
-      <div class="flex flex-wrap gap-1.5">${[...M.comandantes, M.soberano].map((C, k) => chip(`data-mm="${k}"`, c.mm === k, `${k < 4 ? '🎖️' : '👑'} ${C.name.replace('Comandante ', '')}`)).join('')}</div>
+      <div class="flex flex-wrap gap-1.5">${[...M.comandantes, M.soberano].map((C, k) => chip(`data-mm="${k}"`, c.mm === k, `${k < M.comandantes.length ? '🎖️' : '👑'} ${C.name.replace('Comandante ', '')}`)).join('')}</div>
       <div class="flex items-center justify-between ${UI.card} !p-2"><span class="text-sm">🌊 Oleada (5 = jefe)</span>${mm('oleada', c.oleada, OLEADAS, 1)}</div>
       <b class="text-sm">2 · Nivel de XP promedio</b>
       <div class="flex items-center justify-between ${UI.card} !p-2"><span class="text-sm">⭐ Nivel de cada tipo y general</span>${mm('nivel', c.nivel, 12, 1)}</div>

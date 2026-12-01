@@ -77,6 +77,12 @@ class GameApp {
   open(){ this.root.classList.remove('hidden'); if (!this.scene) this.go(new MenuScene(this)); }
   /** Empieza una partida normal en la modalidad indicada (o la última usada). */
   nuevaPartida(modo = this.progreso.data.modo){ this.progreso.data.modo = modo; this.progreso.guardar(); this.go(new BattleScene(this, new Run(this))); }
+  /** Empieza una misión de El Despertar (0 = tutorial, 1 = Guardián). */
+  iniciarDespertar(mm = 0){
+    const d = this.progreso.data; d.modo = 'desp'; d.dificultad = 'recluta'; this.progreso.guardar();
+    const run = new Run(this); run.mundo = 'despertar'; run.mm = mm; run.mision = mm + 1;
+    this.root.classList.remove('hidden'); this.go(new BattleScene(this, run));
+  }
   /** Abre una sección del menú del juego (la elige la barra de navegación de la app). */
   mostrar(seccion){
     const S = {inicio:MenuScene, catalogo:CatalogoScene, mazo:MazoScene, peloton:PelotonScene, armeria:ArmeriaScene, mejoras:MejorasScene, ayuda:HelpScene, config:MenuScene, mas:MejorasScene, partidas:MenuScene}[seccion] ?? MenuScene;
@@ -126,11 +132,12 @@ class Run {
 }
 
 /* ---------- Cartas (diseño) ---------- */
-const GRAD = {univ:'from-amber-300 via-rose-400 to-violet-500', fact:'from-cyan-400 to-emerald-500', desa:'from-lime-400 to-cyan-500', fund:'from-sky-400 to-indigo-500', alg:'from-orange-400 to-rose-500', dif:'from-emerald-400 to-teal-600', int:'from-fuchsia-400 to-violet-600', libre:'from-amber-300 to-orange-500', combo:'from-rose-400 to-amber-400', nuevo:'from-zinc-500 to-zinc-700'};
+const GRAD = {desp:'from-sky-400 to-amber-400', univ:'from-amber-300 via-rose-400 to-violet-500', fact:'from-cyan-400 to-emerald-500', desa:'from-lime-400 to-cyan-500', fund:'from-sky-400 to-indigo-500', alg:'from-orange-400 to-rose-500', dif:'from-emerald-400 to-teal-600', int:'from-fuchsia-400 to-violet-600', libre:'from-amber-300 to-orange-500', combo:'from-rose-400 to-amber-400', nuevo:'from-zinc-500 to-zinc-700'};
 const ktMini = tex => window.katex ? katex.renderToString(tex, {throwOnError:false, strict:false}) : tex;
 /** Categorías de cartas por área: en batalla y en el Mazo se elige área → categoría → (grupo) → carta.
     Cada categoría: [id, icono, nombre, qué cartas (lista de ids, expresión regular o null = el resto), grupos si tiene más de 4 cartas]. */
 const CATEGORIAS_CARTAS = {
+  desp:[['todo', '🔷', 'Figuras', null]],
   fund:[['todo', '🧱', 'Ecuaciones y simplificar', null]],          // despejar y simplificar van juntos (están relacionados)
   fact:[['simp', '🧲', 'Simplificar', ['f-seme']], ['fact', '🧩', 'Factorizar', null, [['bin', '⚔️', 'Binomios', ['f-comun', 'f-difcuad']], ['tri', '🔍', 'Trinomios', null]]]],
   desa:[['desa', '📦', 'Desarrollar', null], ['simp', '🧲', 'Simplificar', ['n-seme']]],
@@ -140,7 +147,7 @@ const CATEGORIAS_CARTAS = {
   int:[['b', '📏', 'Reglas básicas', ['i-suma', 'i-kf', 'i-cte', 'i-pot', 'i-c'], [['lin', '➕', 'Linealidad', ['i-suma', 'i-kf', 'i-c']], ['pot', '📈', 'Constantes y potencias', null]]],
     ['t', '📖', 'Tabla', ['i-ln', 'i-tabla']], ['s', '🔁', 'Sustitución', null]],
 };
-const AREA_CORTA = {fund:'Fundamentos', fact:'Factorización', desa:'Notables', alg:'Álgebra', dif:'Derivadas', int:'Integrales'};
+const AREA_CORTA = {desp:'Figuras', fund:'Fundamentos', fact:'Factorización', desa:'Notables', alg:'Álgebra', dif:'Derivadas', int:'Integrales'};
 /** Reparte cartas en grupos según definiciones [id, icono, nombre, filtro, subgrupos]; el filtro null recoge el resto. */
 function repartir(defs, cartas){
   const usadas = new Set(), grupos = defs.map(([id, icon, nombre, q, subs]) => ({id, icon, nombre, q, subs, cartas:[]}));
@@ -152,7 +159,7 @@ const categoriasDe = (domId, cartas) => repartir(CATEGORIAS_CARTAS[domId] ?? [['
 /** 🧲 Términos semejantes y 🧮 Operar: una sola carta para todas las áreas (cada área usa su versión por dentro).
     Van en el menú principal, fuera de las categorías. */
 const UNIVERSALES = {
-  'u-seme':{icon:'🧲', name:'Términos semejantes', desc:'Junta términos con la misma parte literal', formula:String.raw`3x+2x=5x`, ids:{fund:'seme', fact:'f-seme', desa:'n-seme'}},
+  'u-seme':{icon:'🧲', name:'Términos semejantes', desc:'Junta términos con la misma parte literal', formula:String.raw`3x+2x=5x`, ids:{fund:'seme', fact:'f-seme', desa:'n-seme', desp:'g-seme'}},
   'u-oper':{icon:'🧮', name:'Operar números', desc:'Calcula lo que ya son solo números', formula:String.raw`2\cdot3=6`, ids:{fund:'oper', alg:'a-oper'}},
 };
 const ID_UNIVERSAL = new Set(Object.values(UNIVERSALES).flatMap(u => Object.values(u.ids)));
@@ -196,7 +203,7 @@ function cartaHTML(c, dom, {sel = false, attr = `data-carta="${c.id}"`, chica = 
       <span class="${chica ? 'text-[8px]' : 'text-[9.5px]'} font-black uppercase leading-tight tracking-wide text-white">${c.name}</span>
       ${vitrina3D() ? (Emblemas.vigilar(), `<canvas data-icono data-emblema="${c.icon}" ${quieto ? 'data-quieto="1"' : ''} data-color="${COLOR_AREA[c.free ? 'libre' : dom.id] ?? '#6366f1'}" aria-label="${c.icon}" class="mx-auto mt-0.5 block ${chica ? 'h-10 w-10' : 'h-14 w-14'} drop-shadow-[0_4px_8px_rgba(0,0,0,.6)]"></canvas>`)   // emblema 3D
         : `<span data-icono class="mx-auto mt-1 flex ${chica ? 'h-8 w-8 text-lg' : 'h-11 w-11 text-2xl'} items-center justify-center rounded-full bg-gradient-to-br ${g} shadow-inner shadow-black/40">${c.icon}</span>`}
-      <span class="mt-1 flex min-h-6 items-center justify-center overflow-hidden text-center ${chica ? 'text-[8px]' : 'text-[9.5px]'} text-zinc-100">${ktMini(c.formula ?? '')}</span>
+      <span class="mt-1 flex min-h-6 items-center justify-center overflow-hidden text-center ${chica ? 'text-[8px]' : 'text-[9.5px]'} text-zinc-100">${c.formulaHTML ?? ktMini(c.formula ?? '')}</span>
       ${chica ? '' : `<span class="mt-auto text-center text-[8px] leading-tight text-zinc-400">${c.desc}</span>`}
     </span></${tag}>`;
 }
@@ -263,8 +270,9 @@ class BattleScene extends Scene {
     this.iniciarOleada();
     this.pausado = false; this.ultimo = performance.now(); this.t = 0;
     this.loop = this.loop.bind(this); this.raf = requestAnimationFrame(this.loop);
+    if (TutorialJuego.toca(this)) this.tutorial = new TutorialJuego(this);   // El Despertar, misión 1: recorrido y oleada de prueba guiada
   }
-  exit(){ this.terminado = true; cancelAnimationFrame(this.raf); window.removeEventListener('resize', this.onResize); this.app.piezas.cerrar(); this.renderer.dispose?.(); }
+  exit(){ this.tutorial?.detener(); this.terminado = true; cancelAnimationFrame(this.raf); window.removeEventListener('resize', this.onResize); this.app.piezas.cerrar(); this.renderer.dispose?.(); }
   pause(){ if (!this.terminado && !this.capaAbierta) this.mostrarPausa(); }
 
   iniciarOleada(){
@@ -274,7 +282,7 @@ class BattleScene extends Scene {
     if (r.mundo){                                                      // misión de un mundo: sus alienígenas y su Comandante/Soberano
       const M = mundoDe(r.mundo), idx = MUNDOS_JUEGO.indexOf(M);
       this.cfg.extra = aparicionMundo(M, r.mm);
-      this.cfg.jefe = r.oleada === OLEADAS ? (r.mm < 4 ? M.comandantes[r.mm].id : M.soberano.id) : null;
+      this.cfg.jefe = r.oleada === this.nOleadas ? jefeMision(M, r.mm).id : null;
       this.cfg.velocidad *= 1 + idx * 0.03;                           // cada mundo es un poco más ágil; la dificultad la ponen sus cálculos
     }
     Object.assign(this.cfg, {velocidad:this.cfg.velocidad * df.vel, vida:this.cfg.vida * df.vida, minimo:Math.round(this.cfg.minimo * df.cantidad), intervalo:this.cfg.intervalo / df.cantidad});
@@ -345,7 +353,7 @@ class BattleScene extends Scene {
   hud(){
     const r = this.run, b = r.base, j = this.mundo.jefe;
     const pon = (n, v) => { const e = this.$(n); v = String(v); if (e.dataset.v !== v){ e.dataset.v = v; e.textContent = v; } };   // solo si cambia (rehace su rótulo 3D)
-    pon('oleada', r.mundo ? `${mundoDe(r.mundo).icon} ${r.mm < 4 ? mundoDe(r.mundo).comandantes[r.mm].name.replace('Comandante ', '') : '👑 ' + mundoDe(r.mundo).soberano.name} · Oleada ${r.oleada}/${OLEADAS}`
+    pon('oleada', r.mundo ? `${mundoDe(r.mundo).icon} ${esSoberano(mundoDe(r.mundo), r.mm) ? '👑 ' + mundoDe(r.mundo).soberano.name : mundoDe(r.mundo).comandantes[r.mm].name.replace('Comandante ', '')} · Oleada ${r.oleada}/${this.nOleadas}`
       : `${r.infinito ? '♾️ ' : ''}Misión ${r.mision}${r.infinito ? '' : '/' + MISIONES} · Oleada ${r.oleada}/${OLEADAS}`);
     pon('probs', `${vitrina3D() ? '' : '🧮 '}${Math.min(this.director.problemasResueltos, this.cfg.problemas)}/${this.cfg.problemas}`);
     const tipos = [...new Set([...this.mundo.tiposSoldado, ...Object.keys(r.xpTipo ?? {})])].filter(t => SOLDADOS[t]);
@@ -379,7 +387,7 @@ class BattleScene extends Scene {
     const S = !this.quiz && this.seme; if (S) this.objetivos = S.c.terminosPar(this.raiz);
     this.$('expr').classList.toggle('seme-elige', !!S);
     const marcas = S ? new Map(this.objetivos.map((q, i) => [q.join('.'), S.sel === i ? `${i},sel=1` : `${i}`])) : this.carta ? new Map(this.objetivos.flatMap((p, i) => this.carta.marcas(this.raiz, p).map(q => [q.join('.'), mejor && mejor.carta === this.carta && mejor.path.join('.') === p.join('.') ? `${i},mejor=1` : i]))) : this.quiz?.marcas ? new Map(this.quiz.marcas.map(q => [q.join('.'), 0])) : (this.quiz?.cortas || this.quiz?.lado) ? new Map(this.quiz.carta.marcas(this.raiz, this.quiz.path).map(q => [q.join('.'), 0])) : null;   // en la pregunta se ve el grupo elegido
-    this.$('expr').innerHTML = texJuego(this.dom.tex(this.raiz, marcas));
+    this.$('expr').innerHTML = this.dom.htmlExpr ? this.dom.htmlExpr(this.raiz, marcas) : texJuego(this.dom.tex(this.raiz, marcas));
     this.$('tipo').textContent = (this.director.generando ? '' : '⭐ Extra · ') + `${this.dom.icon} ${this.dom.consigna(this.raiz)}`;   // consigna neutra: no revela el método
     this.$('pasos').textContent = `Pasos ${this.pasos} · mínimo ${this.par}`;
   }
@@ -390,6 +398,7 @@ class BattleScene extends Scene {
     this.tabJ = t;
     this.$('tabsj')?.querySelectorAll('[data-tabj]').forEach(b => { const on = b.dataset.tabj === t;
       b.classList.toggle('border-emerald-400', on); b.classList.toggle('bg-emerald-400/15', on); b.classList.toggle('text-emerald-200', on); b.classList.toggle('border-zinc-800', !on); b.classList.toggle('text-zinc-300', !on); });
+    if (t === 'libre' && this.dom?.sinLibre){ this.mensaje('🪄 En El Despertar no hay paso libre: resuelve con las cartas.', 'amber'); return this.ponerTab('props'); }
     if (t === 'libre'){ if (this.resuelto) return this.ponerTab('props'); this.carta = null; return this.abrirLibre(); }
     this.app.piezas.cerrar(); this.dibujarMano();
   }
@@ -409,7 +418,8 @@ class BattleScene extends Scene {
     const doms = Object.values(DOMINIOS).filter(D => D === this.dom || modo === 'todo' || D.id === modo || D.mundo === modo);
     const libre = c => !c.free && this.app.cartaDesbloqueada(c.id);
     const extras = Object.entries(UNIVERSALES).filter(([, u]) => doms.some(D => u.ids[D.id] && D.cartas.get(u.ids[D.id]) && libre(D.cartas.get(u.ids[D.id]))))
-      .map(([id, u]) => ({id:'hoja-' + id, hoja:{id, ...u}, dom:DOM_UNIVERSAL}));
+      .map(([id, u]) => { const R = this.dom.cartas.get(u.ids[this.dom.id]);   // se ve como la versión del área del problema (p. ej. con figuras)
+        return {id:'hoja-' + id, hoja:{id, ...u, ...(R ? {name:R.name, formula:R.formula, formulaHTML:R.formulaHTML, desc:R.desc} : {})}, dom:DOM_UNIVERSAL}; });
     const raiz = arbolCartas(doms, D => (D === this.dom ? D.mano(this.raiz) : D.cartas.all()).filter(libre), {extras});
     this.cartasMenu = new Map([...raiz.hijos.filter(a => a.area).flatMap(a => a.cartas.map(c => [c.id, {c, dom:a.dom}])), ...extras.map(x => [x.hoja.id, {c:x.hoja, dom:DOM_UNIVERSAL}])]);
     const {nodo, ruta} = navegarCartas(raiz, this.navJ ?? []); this.navJ = ruta;
@@ -497,9 +507,9 @@ class BattleScene extends Scene {
     if (!res){                                                         // no son semejantes: se rechazan (tiemblan) y no pasa nada más
       this.dibujarSemejantes();
       [a, b].forEach(k => this.$('expr').querySelector(`[data-t="${k}"]`)?.classList.add('seme-rechazo'));
-      return this.mensaje(pa && pb && pa.slice(0, -1).join('.') !== pb.slice(0, -1).join('.') ? '❌ Están en lados (o paréntesis) distintos: no se pueden juntar.' : '❌ No son semejantes: solo se juntan términos con la misma parte literal (las x con las x, los números con los números).', 'rose');
+      return this.mensaje(pa && pb && pa.slice(0, -1).join('.') !== pb.slice(0, -1).join('.') ? '❌ Están en lados (o paréntesis) distintos: no se pueden juntar.' : S.c.rechazo ? S.c.rechazo : '❌ No son semejantes: solo se juntan términos con la misma parte literal (las x con las x, los números con los números).', 'rose');
     }
-    if (this.preguntas){                                               // con preguntas: ¿cuánto da?
+    if (this.preguntas && res.suma){                                   // con preguntas: ¿cuánto da?
       const malos = [], vistos = new Set([res.suma.n + '/' + res.suma.d]);
       for (const q of this.app.rng.shuffle([res.suma.add(1), res.suma.sub(1), res.suma.neg(), res.suma.add(2), res.suma.mul(2)])){ const k = q.n + '/' + q.d; if (vistos.has(k)) continue; vistos.add(k); malos.push(res.hacer(q)); if (malos.length >= (this.ayuda >= 3 ? 1 : 2)) break; }
       this.quiz = {carta:S.c, correcto:res.raiz, cortas:true, seme:true, marcas:[pa, pb], opciones:this.app.rng.shuffle([{vista:res.hacer(res.suma), ok:true}, ...malos.map(v => ({vista:v}))])};
@@ -816,7 +826,7 @@ class BattleScene extends Scene {
   }
   mostrarPausa(confirmar = false){
     const r = this.run, b = r.base, M = r.mundo ? mundoDe(r.mundo) : null, C = this.mundo.clima, ic = (e, c = 'inline-block h-5 w-5 align-[-0.2em]') => vitrina3D() ? icono3D(e, c) : e;
-    const titulo = M ? `${M.icon} ${M.nombre} · ${r.mm < 4 ? M.comandantes[r.mm].name : M.soberano.name}` : `${r.infinito ? '♾️ Modo infinito · ' : ''}Misión ${r.mision}`;
+    const titulo = M ? `${M.icon} ${M.nombre} · ${jefeMision(M, r.mm).name}` : `${r.infinito ? '♾️ Modo infinito · ' : ''}Misión ${r.mision}`;
     const dato = (icono, valor, etq, barra = null, col = '') => `<div class="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-2.5"><div class="flex items-center gap-1.5 text-[11px] text-zinc-400">${icono} ${etq}</div>
       <b class="mt-0.5 block text-lg leading-tight">${valor}</b>${barra != null ? `<div ${col ? `data-barra3d="${col}"` : ''} class="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800"><div class="h-full rounded-full" style="width:${Math.round(barra * 100)}%;background:${col || '#34d399'}"></div></div>` : ''}</div>`;
     const tipos = [...new Set([...this.mundo.tiposSoldado, ...Object.keys(r.xpTipo ?? {})])].filter(t => SOLDADOS[t]);
@@ -830,7 +840,7 @@ class BattleScene extends Scene {
     const plegable = (icono, t, n, cuerpo, abierto = false) => `<details class="group rounded-2xl border border-zinc-800 bg-zinc-950/60" ${abierto ? 'open' : ''}><summary class="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm font-bold">${icono} <span class="flex-1">${t}</span><span class="text-xs font-normal text-zinc-400">${n}</span><span class="text-zinc-500 transition-transform group-open:rotate-90">▸</span></summary><div class="grid gap-1.5 px-3 pb-3">${cuerpo}</div></details>`;
     this.abrirCapa(`<div class="m-auto flex w-full max-w-md flex-col gap-3 py-2">
       <div class="flex items-center gap-3">${vitrina3D() ? icono3D('⏸', 'block h-12 w-12') : '<span class="text-4xl">⏸</span>'}
-        <div class="min-w-0 flex-1"><h2 class="text-2xl font-black leading-tight">Pausa</h2><p class="truncate text-xs text-zinc-400">${titulo} · Oleada ${r.oleada}/${OLEADAS} · ${C.icon} ${C.name}</p></div></div>
+        <div class="min-w-0 flex-1"><h2 class="text-2xl font-black leading-tight">Pausa</h2><p class="truncate text-xs text-zinc-400">${titulo} · Oleada ${r.oleada}/${this.nOleadas} · ${C.icon} ${C.name}</p></div></div>
       <div class="grid grid-cols-3 gap-2">
         ${dato(ic('❤️'), `${Math.ceil(b.vida)}/${b.vidaMax}`, 'Base', b.vida / b.vidaMax, '#22c55e')}
         ${dato(ic('⚡'), Math.floor(r.energia.valor), 'Energía', r.energia.valor / r.energia.max, '#fbbf24')}
@@ -868,7 +878,9 @@ class BattleScene extends Scene {
     return nuevos;
   }
   /** Avance en la campaña (0 = mundo 1, misión 1 … 19 = último Soberano): sube el ritmo de los soldados. */
-  get avanceCampana(){ const r = this.run; return r.mundo ? MUNDOS_JUEGO.indexOf(mundoDe(r.mundo)) * 5 + (r.mm ?? 0) : Math.min(19, (r.mision ?? 1) - 1); }
+  get avanceCampana(){ const r = this.run, M = r.mundo && mundoDe(r.mundo); return M ? (M.tutorial ? 0 : MUNDOS_JUEGO.filter(m => !m.tutorial).indexOf(M) * 5 + (r.mm ?? 0)) : Math.min(19, (r.mision ?? 1) - 1); }
+  /** Oleadas de la misión (El Despertar: 3; el resto: 5). */
+  get nOleadas(){ const M = this.run.mundo && mundoDe(this.run.mundo); return M?.oleadas ?? OLEADAS; }
   /** Bono de experiencia de cada tipo de soldado al terminar la oleada: crece con la campaña y con lo bien que se juega.
       Meta: en la misión 1, cada tipo llega a 1 fusión; al final del mundo 2, jugando bien, hasta 4. */
   bonoOleadaTipos(){
@@ -878,13 +890,14 @@ class BattleScene extends Scene {
   oleadaTerminada(){
     const r = this.run, nuevos = this.sincronizarCatalogo();
     this.bonoOleadaTipos();
-    if (!r.lab){ this.app.ruta.ganar(XP_RUTA.oleada + (r.oleada === OLEADAS ? XP_RUTA.mision : 0));
-    if (r.oleada === OLEADAS) this.app.ruta.contar('misiones'); }   // 🧪 el laboratorio no cuenta para la Ruta
-    if (r.oleada === OLEADAS){ const pts = puntosMision(r.mision); this.app.progreso.ganarPuntos(pts); r.puntosMisiones += pts; const m = r.mision; setTimeout(() => this.aviso(`🏅 ¡Misión ${m} cumplida! +${pts} 🔬`), 2700); }
+    const N = this.nOleadas;
+    if (!r.lab){ this.app.ruta.ganar(XP_RUTA.oleada + (r.oleada === N ? XP_RUTA.mision : 0));
+    if (r.oleada === N) this.app.ruta.contar('misiones'); }   // 🧪 el laboratorio no cuenta para la Ruta
+    if (r.oleada === N){ const pts = puntosMision(r.mision); this.app.progreso.ganarPuntos(pts); r.puntosMisiones += pts; const m = r.mision; setTimeout(() => this.aviso(`🏅 ¡Misión ${m} cumplida! +${pts} 🔬`), 2700); }
     if (nuevos.length) setTimeout(() => this.aviso(`📚 Nuevo en el catálogo (${nuevos.length})`), 5300);
     const recien = (this.app.progreso.nuevos ?? []).splice(0);           // lo descubierto o usado por primera vez en esta oleada: con su render 3D
     const conNovedades = f => recien.length ? this.mostrarNovedades(recien, f, 'Continuar ▸') : f();
-    if (r.oleada < OLEADAS) return conNovedades(() => this.elegirFinOleada(() => { r.oleada++; this.iniciarOleada(); }));   // luego se eligen potenciadores y tácticos
+    if (r.oleada < N) return conNovedades(() => this.elegirFinOleada(() => { r.oleada++; this.iniciarOleada(); }));   // luego se eligen potenciadores y tácticos
     if (r.mundo && r.lab){ this.victoriaTexto = '🧪 Prueba de laboratorio superada.'; return this.fin(true); }
     if (r.mundo) return this.misionMundoCumplida();
     if (r.mision < MISIONES || r.infinito){ r.mision++; r.oleada = 1; r.base.vida = Math.min(r.base.vidaMax, r.base.vida + 25); return this.elegirFinOleada(() => this.pausaMision(r.mision - 1)); }
@@ -893,10 +906,11 @@ class BattleScene extends Scene {
   /** Misión de un mundo ganada: se marca el Comandante (o el Soberano) como derrotado. */
   misionMundoCumplida(){
     const r = this.run, P = this.app.progreso, M = mundoDe(r.mundo), pm = (P.data.mundos ??= {})[M.id] ??= {vencidos:0, soberano:false};
-    if (r.mm < 4) pm.vencidos = Math.max(pm.vencidos, r.mm + 1); else pm.soberano = true;
+    const sob = esSoberano(M, r.mm), nC = M.comandantes.length;
+    if (!sob) pm.vencidos = Math.max(pm.vencidos, r.mm + 1); else pm.soberano = true;
     P.guardar();
-    const quien = r.mm < 4 ? M.comandantes[r.mm].name : M.soberano.name;
-    this.victoriaTexto = `${r.mm < 4 ? '🎖️' : '👑'} ¡${quien} derrotado!${r.mm < 3 ? ` Siguiente: ${M.comandantes[r.mm + 1].name}.` : r.mm === 3 ? ` ¡El ${M.soberano.name} te espera!` : ` ¡${M.nombre} liberado!`}`;
+    this.victoriaTexto = `${sob ? '👑' : '🎖️'} ¡${jefeMision(M, r.mm).name} derrotado!${r.mm < nC - 1 ? ` Siguiente: ${M.comandantes[r.mm + 1].name}.` : r.mm === nC - 1 ? ` ¡El ${M.soberano.name} te espera!` : ` ¡${M.nombre} liberado!`}`;
+    if (sob && M.tutorial) this.victoriaTexto += ' Ahora toca aprender: en el menú del juego verás tus 3 primeros ejercicios guiados.';
     return this.fin(true);
   }
   /** Al terminar cada misión el juego se detiene: seguir o guardar el avance para después. */

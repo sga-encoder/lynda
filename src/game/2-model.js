@@ -316,4 +316,5 @@ function configOleada(mision, oleada){
   };
 }
 const xpParaNivel = n => 60 + n * 45;
+const xpTacSiguiente = n => 30 + n * 14;           // 🧠 XP de tácticos: suma la XP de TODOS los tipos de soldado
 const xpTipoSiguiente = n => 20 + n * 12;           // XP que necesita un tipo de soldado para subir de nivel

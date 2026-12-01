@@ -41,6 +41,15 @@
   html [data-h="expr"].seme-elige [data-t].seme-encima{background:rgba(52,211,153,.45) !important;outline:3px solid #6ee7b7 !important;transform:scale(1.08)}
   html [data-h="expr"].seme-elige [data-t].seme-origen{opacity:.35}
   html [data-h="expr"] [data-t].seme-rechazo{animation:semeNo .45s ease;background:rgba(244,63,94,.35) !important;outline-color:#fb7185 !important}
+  /* Catálogo: efectos al azar en 8 cartas a la vez */
+  .cat-brillo [data-arte]::after{content:'';position:absolute;inset:0;padding:3px;border-radius:1rem;pointer-events:none;background:linear-gradient(115deg,transparent 30%,#fff 48%,rgba(255,255,255,.2) 55%,transparent 70%) 0 0/300% 100%;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:catBrillo 1.8s ease-in-out var(--retraso,0s) infinite}
+  .cat-brillo [data-arte]{box-shadow:0 0 14px rgba(255,255,255,.35)}
+  @keyframes catBrillo{0%{background-position:100% 0}60%,100%{background-position:-50% 0}}
+  .cat-icono [data-icono]{animation:catIcono 1.6s ease-in-out var(--retraso,0s) infinite}
+  @keyframes catIcono{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.12) rotate(-6deg)}}
+  .cat-balanceo [data-arte]{animation:catBalanceo 2.2s ease-in-out var(--retraso,0s) infinite;transform-origin:50% 90%}
+  @keyframes catBalanceo{0%,100%{transform:rotate(0) translateX(0)}25%{transform:rotate(-4deg) translateX(-2px)}75%{transform:rotate(4deg) translateX(2px)}}
+  @media (prefers-reduced-motion:reduce){.cat-brillo [data-arte]::after,.cat-icono [data-icono],.cat-balanceo [data-arte]{animation:none}}
   @keyframes semeNo{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
   /* ---------- Iconos y barras 3D (Three.js, pintados por Lienzos3D) ---------- */
   html.cartas3d .t3d-on{position:relative;-webkit-text-fill-color:transparent}

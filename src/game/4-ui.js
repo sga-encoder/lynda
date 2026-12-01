@@ -13,6 +13,10 @@ const UI = {
 const TONO_PROP = {objetivo:'bg-rose-900/70 text-rose-200', alcance:'bg-sky-900/70 text-sky-200', dano:'bg-amber-900/70 text-amber-200', movimiento:'bg-violet-900/70 text-violet-200', efecto:'bg-cyan-900/70 text-cyan-200', afecta:'bg-emerald-900/70 text-emerald-200'};
 const chipsProps = props => Object.entries(props ?? {}).map(([k, v]) =>
   `<span class="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold ${TONO_PROP[k] ?? 'bg-zinc-800 text-zinc-300'}">${PROPIEDADES[k].icon} ${PROPIEDADES[k].vals[v]}</span>`).join(' ');
+/** Colores de cada potenciador (en todas las armas) y de cada táctico: así se distinguen de un vistazo. */
+const COLOR_POT = {dano:'#ef4444', cad:'#facc15', alc:'#38bdf8', perf:'#a3e635', area:'#fb923c', crit:'#e879f9'};
+const COLOR_TAC = {amplificador:'#f472b6', escudo:'#60a5fa', lenta:'#22d3ee', reclutas:'#84cc16', municion:'#f59e0b', concentracion:'#a78bfa', botiquin:'#f87171',
+  torreta:'#94a3b8', estudio:'#fde047', reactivo:'#fb923c', criogenico:'#7dd3fc', calculadora:'#34d399', reciclaje:'#4ade80', iman:'#e879f9'};
 const pips = (n, max = 3) => `<span class="tracking-tight ${n > 3 ? 'text-amber-300' : 'text-emerald-400'}">${'●'.repeat(Math.min(n, 4))}<span class="text-zinc-600">${'●'.repeat(Math.max(0, max - n))}</span></span>`;
 const texJuego = (tex, display = true) => window.katex
   ? katex.renderToString(tex, {displayMode:display, throwOnError:false, strict:false, trust:c => c.command === '\\htmlData'})
@@ -90,39 +94,55 @@ class Run {
 /* ---------- Cartas (diseño) ---------- */
 const GRAD = {fact:'from-cyan-400 to-emerald-500', desa:'from-lime-400 to-cyan-500', fund:'from-sky-400 to-indigo-500', alg:'from-orange-400 to-rose-500', dif:'from-emerald-400 to-teal-600', int:'from-fuchsia-400 to-violet-600', libre:'from-amber-300 to-orange-500', combo:'from-rose-400 to-amber-400', nuevo:'from-zinc-500 to-zinc-700'};
 const ktMini = tex => window.katex ? katex.renderToString(tex, {throwOnError:false, strict:false}) : tex;
-/** Categorías de cartas por área: en batalla y en el Mazo primero se elige la categoría y luego la carta.
-    Cada categoría: [id, icono, nombre, qué cartas (lista de ids, expresión regular o null = el resto)]. */
+/** Categorías de cartas por área: en batalla y en el Mazo se elige área → categoría → (grupo) → carta.
+    Cada categoría: [id, icono, nombre, qué cartas (lista de ids, expresión regular o null = el resto), grupos si tiene más de 4 cartas]. */
 const CATEGORIAS_CARTAS = {
   fund:[['ecu', '⚖️', 'Ecuaciones', ['mover', 'div']], ['simp', '🧮', 'Simplificar', null]],
-  fact:[['simp', '🧲', 'Simplificar', ['f-seme']], ['fact', '🧩', 'Factorizar', null]],
+  fact:[['simp', '🧲', 'Simplificar', ['f-seme']], ['fact', '🧩', 'Factorizar', null, [['bin', '⚔️', 'Binomios', ['f-comun', 'f-difcuad']], ['tri', '🔍', 'Trinomios', null]]]],
   desa:[['desa', '📦', 'Desarrollar', null], ['simp', '🧲', 'Simplificar', ['n-seme']]],
-  alg:[['p', '⚡', 'Potencias', /^p-/], ['r', '√', 'Raíces', /^r-/], ['l', '📜', 'Logaritmos', /^l-/], ['t', '📐', 'Trigonometría', /^t-/], ['a', '🧮', 'Operar', null]],
+  alg:[['p', '⚡', 'Potencias', /^(p-|a-)/, [['pc', '✖️', 'Producto y cociente', ['p-prod', 'p-coc']], ['pp', '🔁', 'Potencia de…', ['p-pot', 'p-prodpot', 'p-cocpot']], ['pn', '🔢', 'Exponentes 0 y 1', null]]],
+    ['r', '√', 'Raíces', /^r-/], ['l', '📜', 'Logaritmos', /^l-/], ['t', '📐', 'Trigonometría', null, [['id', '📐', 'Identidades', ['t-pit', 't-tan', 't-par']], ['dob', '✌️', 'Ángulo doble', null]]]],
   dif:[['b', '📏', 'Reglas básicas', ['d-suma', 'd-kf', 'd-cte', 'd-pot']], ['t', '📖', 'Tabla', ['d-tabla']], ['c', '⛓️', 'Producto y cadena', null]],
-  int:[['b', '📏', 'Reglas básicas', ['i-suma', 'i-kf', 'i-cte', 'i-pot', 'i-c']], ['t', '📖', 'Tabla', ['i-ln', 'i-tabla']], ['s', '🔁', 'Sustitución', null]],
+  int:[['b', '📏', 'Reglas básicas', ['i-suma', 'i-kf', 'i-cte', 'i-pot', 'i-c'], [['lin', '➕', 'Linealidad', ['i-suma', 'i-kf', 'i-c']], ['pot', '📈', 'Constantes y potencias', null]]],
+    ['t', '📖', 'Tabla', ['i-ln', 'i-tabla']], ['s', '🔁', 'Sustitución', null]],
 };
-/** Reparte las cartas en sus categorías (solo las que tienen alguna carta). */
-function categoriasDe(domId, cartas){
-  const defs = CATEGORIAS_CARTAS[domId] ?? [['todas', '🃏', 'Cartas', null]], usadas = new Set();
-  const cats = defs.map(([id, icon, nombre, q]) => ({id, icon, nombre, q, cartas:[]}));
-  for (const k of cats) if (k.q) for (const c of cartas) if (!usadas.has(c) && (Array.isArray(k.q) ? k.q.includes(c.id) : k.q.test(c.id))){ k.cartas.push(c); usadas.add(c); }
-  const resto = cats.find(k => !k.q) ?? cats.at(-1); for (const c of cartas) if (!usadas.has(c)) resto.cartas.push(c);
-  return cats.filter(k => k.cartas.length);
+const AREA_CORTA = {fund:'Fundamentos', fact:'Factorización', desa:'Notables', alg:'Álgebra', dif:'Derivadas', int:'Integrales'};
+/** Reparte cartas en grupos según definiciones [id, icono, nombre, filtro, subgrupos]; el filtro null recoge el resto. */
+function repartir(defs, cartas){
+  const usadas = new Set(), grupos = defs.map(([id, icon, nombre, q, subs]) => ({id, icon, nombre, q, subs, cartas:[]}));
+  for (const k of grupos) if (k.q) for (const c of cartas) if (!usadas.has(c) && (Array.isArray(k.q) ? k.q.includes(c.id) : k.q.test(c.id))){ k.cartas.push(c); usadas.add(c); }
+  const resto = grupos.find(k => !k.q) ?? grupos.at(-1); for (const c of cartas) if (!usadas.has(c)) resto.cartas.push(c);
+  return grupos.filter(k => k.cartas.length);
+}
+const categoriasDe = (domId, cartas) => repartir(CATEGORIAS_CARTAS[domId] ?? [['todas', '🃏', 'Cartas', null]], cartas);
+/** Árbol del menú de cartas: áreas → categorías → grupos (solo si hay más de 4 cartas) → cartas. */
+function arbolCartas(doms, cartasDe){
+  return {hijos:doms.map(d => { const cs = cartasDe(d); if (!cs.length) return null;
+    return {id:d.id, icon:d.icon, nombre:AREA_CORTA[d.id] ?? d.nombre, dom:d, area:true, cartas:cs,
+      hijos:categoriasDe(d.id, cs).map(k => ({...k, dom:d, hijos:k.cartas.length > 4 && k.subs ? repartir(k.subs, k.cartas).map(g => ({...g, dom:d})) : null}))}; }).filter(Boolean)};
+}
+/** Baja por el árbol siguiendo la ruta de ids (los niveles con una sola opción se saltan solos). */
+function navegarCartas(raiz, ruta){
+  let n = raiz; const valida = [];
+  const bajar = () => { while (n.hijos?.length === 1) n = n.hijos[0]; };
+  bajar();
+  for (const id of ruta){ const h = n.hijos?.find(h => h.id === id); if (!h) break; n = h; valida.push(id); bajar(); }
+  return {nodo:n, ruta:valida};
 }
 /** Ficha de una categoría (con la misma forma que una carta). */
-function categoriaHTML(k, dom, {attr = `data-cat="${k.id}"`, chica = false, marca = null} = {}){
+function categoriaHTML(k, dom, {attr = `data-cat="${k.id}"`, chica = false, marca = null, etiqueta = ''} = {}){
   const g = GRAD[dom.id] ?? GRAD.nuevo, ayuda = marca === 'mejor' ? 'ring-4 ring-amber-300 animate-pulse' : marca === 'aplica' ? 'ring-2 ring-emerald-300/80' : '';
   return `<button ${attr} class="relative ${chica ? 'h-[7.5rem] w-[5.4rem]' : 'h-[9.6rem] w-[6.7rem]'} shrink-0 rounded-2xl bg-gradient-to-br ${g} p-[2px] text-left shadow-lg shadow-black/50 touch-manipulation select-none transition-transform active:scale-95 ${ayuda}">
+    ${etiqueta ? `<span class="absolute -top-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-amber-300 px-1.5 text-[8px] font-black text-zinc-950">${etiqueta}</span>` : ''}
     <span style="background:#0b0f1a;color:#fff" class="absolute -right-1 -top-1 z-10 flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[11px] font-black ring-2 ring-white/40">${k.cartas.length}</span>
     <span class="flex h-full flex-col items-center justify-center gap-1 rounded-[14px] bg-zinc-950/80 p-1.5">
       ${vitrina3D() ? (Emblemas.vigilar(), `<canvas data-emblema="${k.icon}" data-color="${COLOR_AREA[dom.id] ?? '#6366f1'}" aria-label="${k.icon}" class="block ${chica ? 'h-10 w-10' : 'h-14 w-14'} drop-shadow-[0_4px_8px_rgba(0,0,0,.6)]"></canvas>`)
         : `<span class="flex ${chica ? 'h-9 w-9 text-xl' : 'h-12 w-12 text-2xl'} items-center justify-center rounded-full bg-gradient-to-br ${g} shadow-inner shadow-black/40">${k.icon}</span>`}
-      <span class="text-center ${chica ? 'text-[9px]' : 'text-[11px]'} font-black uppercase leading-tight tracking-wide text-white">${k.nombre}</span>
+      <span class="text-center ${chica ? 'text-[9px]' : 'text-[11px]'} font-black uppercase leading-tight tracking-wide text-white">${k.nombre}</span>${k.area ? '<span class="text-[8px] font-bold uppercase tracking-wider text-zinc-400">Área</span>' : ''}
       <span class="text-[9px] text-zinc-400">${k.cartas.length === 1 ? '1 carta' : `${k.cartas.length} cartas`}</span>
     </span></button>`;
 }
-/** Ficha para volver a las categorías. */
-const volverCatHTML = (chica = false) => `<button data-cat="" class="${chica ? 'h-[7.5rem] w-14' : 'h-[9.6rem] w-16'} shrink-0 rounded-2xl border-2 border-dashed border-zinc-600 bg-zinc-900/80 text-center text-[10px] font-black uppercase text-zinc-300 touch-manipulation active:scale-95"><span class="block text-2xl">◀</span>Categorías</button>`;
-function cartaHTML(c, dom, {sel = false, attr = `data-carta="${c.id}"`, chica = false, marca = null} = {}){
+function cartaHTML(c, dom, {sel = false, attr = `data-carta="${c.id}"`, chica = false, marca = null, quieto = false} = {}){
   const tag = attr ? 'button' : 'div';     // sin acción es solo una imagen: un <button> dentro de otro rompe el diseño (catálogo)
   const g = c.free ? GRAD.libre : GRAD[dom.id];
   const ayuda = marca === 'mejor' ? 'ring-4 ring-amber-300 animate-pulse' : marca === 'aplica' ? 'ring-2 ring-emerald-300/80' : '';
@@ -130,8 +150,8 @@ function cartaHTML(c, dom, {sel = false, attr = `data-carta="${c.id}"`, chica = 
     ${marca === 'mejor' ? '<span class="absolute -top-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-amber-300 px-2 text-[9px] font-black text-zinc-950">SIGUIENTE</span>' : ''}
     <span class="flex h-full flex-col rounded-[14px] bg-zinc-950/95 p-1.5">
       <span class="${chica ? 'text-[8px]' : 'text-[9.5px]'} font-black uppercase leading-tight tracking-wide text-white">${c.name}</span>
-      ${vitrina3D() ? (Emblemas.vigilar(), `<canvas data-emblema="${c.icon}" data-color="${COLOR_AREA[c.free ? 'libre' : dom.id] ?? '#6366f1'}" aria-label="${c.icon}" class="mx-auto mt-0.5 block ${chica ? 'h-10 w-10' : 'h-14 w-14'} drop-shadow-[0_4px_8px_rgba(0,0,0,.6)]"></canvas>`)   // emblema 3D
-        : `<span class="mx-auto mt-1 flex ${chica ? 'h-8 w-8 text-lg' : 'h-11 w-11 text-2xl'} items-center justify-center rounded-full bg-gradient-to-br ${g} shadow-inner shadow-black/40">${c.icon}</span>`}
+      ${vitrina3D() ? (Emblemas.vigilar(), `<canvas data-icono data-emblema="${c.icon}" ${quieto ? 'data-quieto="1"' : ''} data-color="${COLOR_AREA[c.free ? 'libre' : dom.id] ?? '#6366f1'}" aria-label="${c.icon}" class="mx-auto mt-0.5 block ${chica ? 'h-10 w-10' : 'h-14 w-14'} drop-shadow-[0_4px_8px_rgba(0,0,0,.6)]"></canvas>`)   // emblema 3D
+        : `<span data-icono class="mx-auto mt-1 flex ${chica ? 'h-8 w-8 text-lg' : 'h-11 w-11 text-2xl'} items-center justify-center rounded-full bg-gradient-to-br ${g} shadow-inner shadow-black/40">${c.icon}</span>`}
       <span class="mt-1 flex min-h-6 items-center justify-center overflow-hidden text-center ${chica ? 'text-[8px]' : 'text-[9.5px]'} text-zinc-100">${ktMini(c.formula ?? '')}</span>
       ${chica ? '' : `<span class="mt-auto text-center text-[8px] leading-tight text-zinc-400">${c.desc}</span>`}
     </span></${tag}>`;
@@ -184,7 +204,7 @@ class BattleScene extends Scene {
       </div>
       <nav data-h="tabsj" class="grid shrink-0 grid-cols-3 gap-1.5 border-t border-zinc-800 bg-zinc-950 px-3 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]" aria-label="Herramientas para resolver">
         ${[['props', '🃏', 'Propiedades'], ['mazo', '📚', 'Mazo'], ['libre', '🪄', 'Paso libre']].map(([id, e, t]) => `<button data-tabj="${id}" class="flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 text-xs font-bold touch-manipulation transition-colors active:scale-95">
-          ${vitrina3D() ? icono3D(e, 'block h-7 w-7') : `<span class="text-xl">${e}</span>`}${t}</button>`).join('')}</nav>
+          ${vitrina3D() ? icono3D(e, 'block h-7 w-7') : `<span class="text-xl">${e}</span>`}<span data-tabtxt="${id}">${t}</span></button>`).join('')}</nav>
       <div data-h="capa" class="absolute inset-0 z-20 hidden"></div>
     </div>`);
     this.$ = n => this.app.root.querySelector(`[data-h="${n}"]`);
@@ -228,7 +248,11 @@ class BattleScene extends Scene {
     const d = this.app.progreso.data;
     const extra = {recluta:-1, soldado:0, veterano:1, leyenda:2}[d.dificultad ?? 'soldado'] ?? 0;   // la dificultad adelanta los tipos difíciles
     const inf = this.run.infinito, ok = inf ? t => this.run.tipos.has(t.id) : t => this.app.tipoDesbloqueado(t);   // modo infinito: solo las operaciones elegidas
-    const {type, dom, root, par, solucion} = this.app.problemas.create({doneKeys:this.app.doneKeys(), mision:Math.max(1, Math.min(3, this.run.mision + extra)), modo:inf ? 'todo' : d.modo, todo:d.todo, ok});
+    const r = this.run, F = !inf && r.mundo ? filtroConceptos(mundoDe(r.mundo).dominio, r.mm ?? 0) : null;   // mundos: los conceptos se acumulan misión a misión
+    const base = {doneKeys:this.app.doneKeys(), mision:Math.max(1, Math.min(3, r.mision + extra)), modo:inf ? 'todo' : d.modo, todo:d.todo, pasos:dificultad(d.dificultad).pasos};
+    let p = null;
+    if (F && this.app.problemas.disponibles(base.modo, base.doneKeys, base.todo, t => ok(t) && F.ok(t)).length) p = this.app.problemas.create({...base, ok:t => ok(t) && F.ok(t), peso:F.peso});
+    const {type, dom, root, par, solucion} = p ?? this.app.problemas.create({...base, ok});
     this.prepararProblema({type, dom, root, par, solucion, pasos:0});
   }
   /** Retoma el problema de una partida guardada. */
@@ -237,6 +261,7 @@ class BattleScene extends Scene {
     this.prepararProblema({type:pd.tipo, dom:pd.dom, root:pd.raiz, par:pd.par ?? par, solucion:pd.dom.solver.resolver(pd.raiz), pasos:pd.pasos ?? 0, inicio:pd.inicio, dist:par});
   }
   prepararProblema({type, dom, root, par, solucion, pasos, inicio = root, dist = par}){
+    if (this.dom && this.dom !== dom) this.navJ = [];                   // problema de otra área: el menú vuelve a las áreas
     Object.assign(this, {tipo:type, dom, solucion, raiz:root, inicio, par, dist, pasos, combo:this.combo ?? 0, carta:null, quiz:null, historial:new Set([dom.key(root)]), tPaso:performance.now(), resuelto:false, pistaMostrada:false, avisoPendiente:false});
     this.$('btnPista').classList.toggle('hidden', !this.ayuda);
     this.dibujarProblema(); this.dibujarMano();
@@ -280,10 +305,11 @@ class BattleScene extends Scene {
       : `${r.infinito ? '♾️ ' : ''}Misión ${r.mision}${r.infinito ? '' : '/' + MISIONES} · Oleada ${r.oleada}/${OLEADAS}`);
     pon('probs', `${vitrina3D() ? '' : '🧮 '}${Math.min(this.director.problemasResueltos, this.cfg.problemas)}/${this.cfg.problemas}`);
     const tipos = [...new Set([...this.mundo.tiposSoldado, ...Object.keys(r.xpTipo ?? {})])].filter(t => SOLDADOS[t]);
-    const firma = tipos.map(t => `${t}${r.nivelTipo?.[t] ?? 1}`).join();
+    const firma = tipos.map(t => `${t}${r.nivelTipo?.[t] ?? 1}`).join() + ',tac' + (r.nivelTac ?? 1) + ',' + (r.tacPend ?? 0);
     if (this.$('tipos').dataset.f !== firma){ this.$('tipos').dataset.f = firma;
-      this.$('tipos').innerHTML = tipos.map(t => `<span class="flex items-center gap-1"><span data-i3d="${ICONO_TROPA[t]}" class="inline-block h-5 w-5">${SOLDADOS[t].icon}</span><b>${r.nivelTipo?.[t] ?? 1}</b><span data-barra3d="#34d399" class="h-1.5 w-12 overflow-hidden rounded bg-zinc-800"><span data-xt="${t}" class="block h-full bg-emerald-400"></span></span>${r.potPend?.[t] ? `<b class="text-amber-300">+${r.potPend[t]}⚡</b>` : ''}</span>`).join('') + (r.tacPend ? `<b class="text-sky-300">+${r.tacPend} 🧠</b>` : ''); }
+      this.$('tipos').innerHTML = tipos.map(t => `<span class="flex items-center gap-1"><span data-i3d="${ICONO_TROPA[t]}" class="inline-block h-5 w-5">${SOLDADOS[t].icon}</span><b>${r.nivelTipo?.[t] ?? 1}</b><span data-barra3d="#34d399" class="h-1.5 w-12 overflow-hidden rounded bg-zinc-800"><span data-xt="${t}" class="block h-full bg-emerald-400"></span></span>${r.potPend?.[t] ? `<b class="text-amber-300">+${r.potPend[t]}⚡</b>` : ''}</span>`).join('') + `<span class="flex items-center gap-1"><span data-i3d="bombilla" class="inline-block h-5 w-5">🧠</span><b>${r.nivelTac ?? 1}</b><span data-barra3d="#38bdf8" class="h-1.5 w-12 overflow-hidden rounded bg-zinc-800"><span data-xt="tac" class="block h-full bg-sky-400"></span></span>${r.tacPend ? `<b class="text-sky-300">+${r.tacPend}</b>` : ''}</span>`; }
     for (const t of tipos){ const el = this.$('tipos').querySelector(`[data-xt="${t}"]`); if (el) el.style.width = `${100 * (r.xpTipo?.[t] ?? 0) / xpTipoSiguiente(r.nivelTipo?.[t] ?? 1)}%`; }
+    const xtac = this.$('tipos').querySelector('[data-xt="tac"]'); if (xtac) xtac.style.width = `${100 * (r.xpTac ?? 0) / xpTacSiguiente(r.nivelTac ?? 1)}%`;
     const pr = this.progresoOleada(); this.$('ola').style.width = `${pr}%`; pon('olaN', `${pr} %`);
     pon('vel', `×${this.vel}`);
     pon('nivel', r.nivel);
@@ -315,6 +341,8 @@ class BattleScene extends Scene {
   }
   /** Menú inferior de la batalla: 🃏 Propiedades · 📚 Mazo (cartas compuestas) · 🪄 Paso libre. */
   ponerTab(t){
+    if (t === 'props' && this.tabJ === 'props' && this.$('tabsj').dataset.listo && (this.navJ ?? []).length){   // tocar «Propiedades» estando ahí: vuelve un nivel
+      this.navJ = this.navJ.slice(0, -1); if (this.carta && !this.seme){ this.carta = null; this.dibujarProblema(); this.mensaje(''); } return this.dibujarMano(); }
     this.tabJ = t;
     this.$('tabsj')?.querySelectorAll('[data-tabj]').forEach(b => { const on = b.dataset.tabj === t;
       b.classList.toggle('border-emerald-400', on); b.classList.toggle('bg-emerald-400/15', on); b.classList.toggle('text-emerald-200', on); b.classList.toggle('border-zinc-800', !on); b.classList.toggle('text-zinc-300', !on); });
@@ -332,15 +360,17 @@ class BattleScene extends Scene {
         : `<div class="m-auto max-w-xs py-4 text-center text-sm text-zinc-400">No tienes cartas compuestas de esta área. Créalas en <b>🃏 Mazo</b> desde el menú del juego (fuera de la partida).</div>`;
       return;
     }
-    const cartas = this.dom.mano(this.raiz).filter(c => !c.free && this.app.cartaDesbloqueada(c.id)), cats = categoriasDe(this.dom.id, cartas);
-    if (this.catJ && (this.catJ.dom !== this.dom.id || !cats.some(k => k.id === this.catJ.id))) this.catJ = null;
-    const cat = cats.length === 1 ? cats[0] : this.catJ && cats.find(k => k.id === this.catJ.id);
+    // Menú por niveles: áreas del mundo → categorías → grupos → cartas (nunca más de 4 opciones). Se vuelve tocando «Propiedades».
+    const d = this.app.progreso.data, modo = this.run.infinito ? 'todo' : d.modo;
+    const doms = Object.values(DOMINIOS).filter(D => D === this.dom || modo === 'todo' || D.id === modo || D.mundo === modo);
+    const raiz = arbolCartas(doms, D => (D === this.dom ? D.mano(this.raiz) : D.cartas.all()).filter(c => !c.free && this.app.cartaDesbloqueada(c.id)));
+    this.cartasMenu = new Map(raiz.hijos.flatMap(a => a.cartas.map(c => [c.id, {c, dom:a.dom}])));
+    const {nodo, ruta} = navegarCartas(raiz, this.navJ ?? []); this.navJ = ruta;
+    const txt = this.$('tabsj').querySelector('[data-tabtxt="props"]'); if (txt) txt.textContent = ruta.length ? '◀ Propiedades' : 'Propiedades';   // pista: tocarla vuelve
     const aplica = this.ayuda >= 2 ? this.dom.aplicables(this.raiz) : null, mejor = this.ayuda >= 3 ? this.dom.mejorJugada(this.raiz) : null;
-    if (!cat){                                                         // primero las categorías; al tocar una, se ven solo sus cartas
-      this.$('mano').innerHTML = cats.map(k => categoriaHTML(k, this.dom, {marca: k.cartas.includes(mejor?.carta) ? 'mejor' : k.cartas.some(c => aplica?.has(c.id)) ? 'aplica' : null})).join('');
-      return;
-    }
-    this.$('mano').innerHTML = (cats.length > 1 ? volverCatHTML() : '') + cat.cartas.map(c => cartaHTML(c, this.dom, {sel:this.carta === c, marca: mejor?.carta === c ? 'mejor' : aplica?.has(c.id) ? 'aplica' : null})).join('');
+    const marcaDe = cs => cs.includes(mejor?.carta) ? 'mejor' : aplica && cs.some(c => this.dom.cartas.get(c.id) === c && aplica.has(c.id)) ? 'aplica' : null;
+    if (nodo.hijos){ this.$('mano').innerHTML = nodo.hijos.map(k => categoriaHTML(k, k.dom, {marca:marcaDe(k.cartas), etiqueta:k.area && k.dom === this.dom && nodo.hijos.length > 1 ? '📝 PROBLEMA' : ''})).join(''); return; }
+    this.$('mano').innerHTML = nodo.cartas.map(c => cartaHTML(c, nodo.dom, {sel:this.carta === c, marca: mejor?.carta === c ? 'mejor' : nodo.dom === this.dom && aplica?.has(c.id) ? 'aplica' : null})).join('');
   }
   mostrarPista(){
     if (!this.ayuda || this.resuelto) return;
@@ -361,7 +391,7 @@ class BattleScene extends Scene {
     const a = e.target.closest('[data-a]')?.dataset.a;
     const tj = e.target.closest('[data-tabj]')?.dataset.tabj; if (tj) return this.ponerTab(tj);
     const cat = e.target.closest('[data-cat]')?.dataset.cat;
-    if (cat != null){ this.catJ = cat ? {dom:this.dom.id, id:cat} : null; if (!cat && this.carta && !this.seme){ this.carta = null; this.dibujarProblema(); this.mensaje(''); } return this.dibujarMano(); }
+    if (cat){ this.navJ = [...(this.navJ ?? []), cat]; return this.dibujarMano(); }
     if (a === 'pausa') return this.mostrarPausa();
     if (a === 'vel'){ const P = this.app.progreso; P.data.velocidad = this.vel % 4 + 1; P.guardar(); return this.hud(); }   // ×1 → ×2 → ×3 → ×4 → ×1
     if (a === 'pista'){ this.pistaMostrada = true; return this.mostrarPista(); }
@@ -371,7 +401,9 @@ class BattleScene extends Scene {
     const cb = e.target.closest('[data-combo]')?.dataset.combo;
     if (cb) return this.usarCombo(this.run.combos.find(c => c.id === cb));
     const cid = e.target.closest('[data-carta]')?.dataset.carta;
-    if (cid) return this.jugarCarta(this.dom.cartas.get(cid));
+    if (cid){ const m = this.cartasMenu?.get(cid) ?? {c:this.dom.cartas.get(cid), dom:this.dom};
+      if (m.dom !== this.dom) return this.mensaje(`${m.c.icon} <b>${m.c.name}</b> es de <b>${m.dom.icon} ${AREA_CORTA[m.dom.id] ?? m.dom.nombre}</b>; este problema es de <b>${this.dom.icon} ${AREA_CORTA[this.dom.id] ?? this.dom.nombre}</b>.`, 'rose');
+      return this.jugarCarta(m.c); }
     const t = e.target.closest('[data-t]');
     if (t && this.seme){ if (this.ignorarClick) return; return this.tocarSemejante(+t.dataset.t); }
     if (t && this.carta){ const path = this.objetivos[+t.dataset.t], c = this.carta; this.carta = null; return this.resultadoDe(c, path); }
@@ -606,12 +638,15 @@ class BattleScene extends Scene {
   }
   ganarXP(n){
     const r = this.run; n *= r.loadout.efecto('xp', 1);   // táctico Estudio intensivo r.xp += n; r.xpTotal += n;
-    while (r.xp >= r.xpSiguiente){ r.xp -= r.xpSiguiente; r.nivel++; r.tacPend = (r.tacPend ?? 0) + 1; this.aviso(`⬆️ Nivel ${r.nivel}: al terminar la oleada eliges un táctico`); }
+    while (r.xp >= r.xpSiguiente){ r.xp -= r.xpSiguiente; r.nivel++; this.aviso(`⬆️ Nivel ${r.nivel}`); }
   }
   /** XP de un tipo de soldado: todos los de ese tipo llenan la misma barra; cada nivel = 1 potenciador al final de la oleada. */
   ganarXPTipo(tipo, n){
     const r = this.run, xp = r.xpTipo ??= {}, nv = r.nivelTipo ??= {}, pend = r.potPend ??= {};
     xp[tipo] = (xp[tipo] ?? 0) + n;
+    r.xpTac = (r.xpTac ?? 0) + n;                                      // 🧠 los tácticos suben con la XP de todos los soldados juntos
+    while (r.xpTac >= xpTacSiguiente(r.nivelTac ?? 1)){ r.xpTac -= xpTacSiguiente(r.nivelTac ?? 1); r.nivelTac = (r.nivelTac ?? 1) + 1; r.tacPend = (r.tacPend ?? 0) + 1;
+      this.aviso(`🧠 Tácticos: ¡nivel ${r.nivelTac}! Al terminar la oleada eliges un táctico`); }
     while (xp[tipo] >= xpTipoSiguiente(nv[tipo] ?? 1)){ xp[tipo] -= xpTipoSiguiente(nv[tipo] ?? 1); nv[tipo] = (nv[tipo] ?? 1) + 1; pend[tipo] = (pend[tipo] ?? 0) + 1;
       this.aviso(`${SOLDADOS[tipo].icon} ${SOLDADOS[tipo].name}: ¡nivel ${nv[tipo]}!`); }
   }
@@ -629,27 +664,46 @@ class BattleScene extends Scene {
       y por cada nivel general, 1 táctico. Después sigue la partida. */
   elegirFinOleada(seguir){
     const r = this.run, cola = [];
+    for (let k = 0; k < (r.tacPend ?? 0); k++) cola.push({tactico:true});         // primero los tácticos: si uno llega a nivel 3, ya puede salir su fusión
     for (const [tipo, n] of Object.entries(r.potPend ?? {})) for (let k = 0; k < n; k++) cola.push({tipo});
-    for (let k = 0; k < (r.tacPend ?? 0); k++) cola.push({tactico:true});
     r.potPend = {}; r.tacPend = 0;
     const siguiente = i => {
       if (i >= cola.length){ this.mundo.sincronizarArmas(); if (this.capaAbierta) this.cerrarCapa(); this.dibujarMano(); return seguir(); }
       const paso = cola[i], ops = paso.tactico ? this.opcionesTactico() : this.opcionesTipo(paso.tipo);
       if (!ops.length) return siguiente(i + 1);
       const titulo = paso.tactico ? '🧠 Elige un táctico' : `${SOLDADOS[paso.tipo].icon} ${SOLDADOS[paso.tipo].name}: elige un potenciador`;
-      const sub = paso.tactico ? 'Subiste de nivel resolviendo cálculos.' : `Tus ${SOLDADOS[paso.tipo].name.toLowerCase()}s subieron de nivel (nivel ${r.nivelTipo?.[paso.tipo] ?? 1}).`;
+      const sub = paso.tactico ? `La XP de todos tus soldados subió los tácticos (nivel ${r.nivelTac ?? 1}). En nivel 3, un táctico abre fusiones con las armas.` : `Tus ${SOLDADOS[paso.tipo].name.toLowerCase()}s subieron de nivel (nivel ${r.nivelTipo?.[paso.tipo] ?? 1}).`;
       let sel = this.ayuda >= 3 ? ops.findIndex(o => o.sugerido) : -1;
-      const pintar = () => this.abrirCapa(`
+      // Selector horizontal: cada opción con su vista previa animada (el arma disparando con ese potenciador o fusión)
+      this.abrirCapa(`
         <h2 class="text-center text-2xl font-black">🌊 Fin de la oleada ${r.oleada}</h2>
         <p class="text-center text-xs text-zinc-400">Elección ${i + 1} de ${cola.length}</p>
         <h3 class="mt-3 text-center text-lg font-bold">${titulo}</h3><p class="text-center text-sm text-zinc-400">${sub}</p>
-        <div class="mt-3 grid gap-2">${ops.map((o, k) => `<button data-op="${k}" class="relative flex items-center gap-3 rounded-2xl border-2 p-3 text-left touch-manipulation ${sel === k ? 'border-emerald-400 bg-emerald-400/10' : o.borde ?? 'border-zinc-700 bg-zinc-900'}">${o.cinta ? `<span class="absolute -top-2 right-3 rounded-full ${o.cintaColor ?? 'bg-amber-400'} px-2 text-[10px] font-black text-zinc-950">${o.cinta}</span>` : ''}${o.sugerido && this.ayuda ? '<span class="absolute -top-2 left-3 rounded-full bg-sky-400 px-2 text-[10px] font-black text-zinc-950">⭐ SUGERIDO</span>' : ''}<span class="text-3xl">${o.icon}</span><span><b>${o.nombre}</b><br><small class="text-zinc-400">${o.desc}</small></span></button>`).join('')}</div>
-        <button data-a="ok" class="${UI.btnP} mt-5" ${sel >= 0 ? '' : 'disabled'}>${i + 1 < cola.length ? 'Siguiente ▸' : 'Continuar'}</button>`,
+        <div class="mt-4 grid grid-cols-3 items-stretch gap-2">${ops.map((o, k) => `<button data-op="${k}" style="--c:${o.color ?? '#71717a'}" class="relative flex min-w-0 flex-col rounded-3xl border-2 bg-zinc-900 p-1.5 text-center touch-manipulation transition-transform active:scale-95 ${sel === k ? 'border-emerald-400 bg-emerald-400/10 -translate-y-1' : o.borde ?? 'border-zinc-700'}" data-borde="${o.borde ?? 'border-zinc-700'}">
+            ${o.cinta ? `<span class="absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full ${o.cintaColor ?? 'bg-amber-400'} px-2 text-[9px] font-black text-zinc-950">${o.cinta}</span>` : ''}
+            ${o.sugerido && this.ayuda ? '<span class="absolute -bottom-2.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-sky-400 px-2 text-[9px] font-black text-zinc-950">⭐ SUGERIDO</span>' : ''}
+            ${o.vista ? `<canvas data-vprev="${k}" class="block aspect-[120/70] w-full rounded-2xl bg-gradient-to-b from-[#0b1023] to-[#312e81]"></canvas>`
+              : `<span class="flex aspect-[120/70] w-full items-center justify-center rounded-2xl" style="background:radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 45%, transparent), #0b1023 75%)">${vitrina3D() ? icono3D(o.icon, 'block h-12 w-12') : `<span class="text-4xl">${o.icon}</span>`}</span>`}
+            <span class="mt-1 flex items-center justify-center gap-1 text-lg leading-none">${o.armaIcon ? `<span class="text-sm">${o.armaIcon}</span>` : ''}<span class="flex h-7 w-7 items-center justify-center rounded-full text-base" style="background:color-mix(in srgb, var(--c) 35%, #18181b);box-shadow:0 0 10px var(--c)">${o.icon}</span></span>
+            <b class="mt-1 block text-[12px] leading-tight">${o.nombre}</b>
+            ${o.nivel ? `<span class="text-[11px]">${pips(o.nivel, o.max ?? 3)}</span>` : ''}
+            <small class="mt-0.5 block text-[10.5px] leading-snug text-zinc-400">${o.desc}</small></button>`).join('')}</div>
+        <button data-a="ok" class="${UI.btnP} mt-6" ${sel >= 0 ? '' : 'disabled'}>${i + 1 < cola.length ? 'Siguiente ▸' : 'Continuar'}</button>`,
       e => {
-        const k = e.target.closest('[data-op]')?.dataset.op; if (k != null){ sel = +k; return pintar(); }
-        if (e.target.closest('[data-a="ok"]') && sel >= 0){ ops[sel].aplicar(); siguiente(i + 1); }
+        const k = e.target.closest('[data-op]')?.dataset.op;
+        if (k != null){ sel = +k;
+          this.$('capa').querySelectorAll('[data-op]').forEach(b => { const on = +b.dataset.op === sel; b.classList.toggle('border-emerald-400', on); b.classList.toggle('bg-emerald-400/10', on); b.classList.toggle('-translate-y-1', on);
+            b.dataset.borde.split(' ').forEach(c => b.classList.toggle(c, !on)); });
+          this.$('capa').querySelector('[data-a="ok"]').disabled = false; return; }
+        if (e.target.closest('[data-a="ok"]') && sel >= 0){ parar(); ops[sel].aplicar(); siguiente(i + 1); }
       });
-      pintar();
+      // Vistas previas animadas (3D si los gráficos lo permiten; si no, 2D)
+      const visores = [...this.$('capa').querySelectorAll('canvas[data-vprev]')].map(cv => { const it = ops[+cv.dataset.vprev].vista;
+        if (vitrina3D()) try { return new Vitrina3D(cv, it, false); } catch (err){ console.warn(err); }
+        return new VistaPrevia(cv, it); });
+      let raf = 0; const t0 = performance.now(), anim = now => { visores.forEach(v => v.dibujar((now - t0) / 1000)); raf = requestAnimationFrame(anim); };
+      const parar = () => { cancelAnimationFrame(raf); visores.forEach(v => v.dispose?.()); };
+      if (visores.length) raf = requestAnimationFrame(anim);
     };
     siguiente(0);
   }
@@ -658,19 +712,29 @@ class BattleScene extends Scene {
     const r = this.run, rng = this.app.rng, arma = tropaDe(this.app.progreso).equipo[tipo]?.arma; if (!arma) return [];
     const pot = r.potenciadores ??= {}, sup = r.supers ??= [], fus = r.fusionesArma ??= [];
     const normales = rng.shuffle(PLANTILLAS_POT.map(p => `${arma}:${p.k}`).filter(id => (pot[id] ?? 0) < MAX_POT)).map(id => { const P = POTENCIADORES[id], n = pot[id] ?? 0;
-      return {icon:P.icon, nombre:`${P.nombre.split(' · ')[0]} ${pips(n + 1)}`, desc:`${P.armaIcon} ${P.armaNombre}: ${P.desc}`, aplicar:() => { pot[id] = n + 1; this.app.progreso.descubrir('potenciadores', id); }}; });
+      return {icon:P.icon, nombre:P.nombre.split(' · ')[0], nivel:n + 1, max:MAX_POT, armaIcon:P.armaIcon, color:COLOR_POT[id.split(':').at(-1)], desc:`${P.armaNombre}: ${P.desc}`,
+        vista:{kind:'potarma', tipo, arma, pot:id, nivel:n + 1, base:{...pot}}, aplicar:() => { pot[id] = n + 1; this.app.progreso.descubrir('potenciadores', id); }}; });
     const fusiones = fusionesDisponibles(r, arma).map(id => { const F = FUSIONES_ARMA[id];
-      return {icon:F.icon, nombre:F.nombre, desc:`Fusión de ${F.armaIcon} ${F.armaNombre} + ${BONUS_DEFS[F.tactico].icon} ${BONUS_DEFS[F.tactico].name}: ${F.desc}`, cinta:'FUSIÓN', cintaColor:'bg-fuchsia-400', borde:'border-fuchsia-400/70 bg-zinc-900',
+      return {icon:F.icon, nombre:F.nombre, armaIcon:F.armaIcon, color:'#d946ef', vista:{kind:'pot', id, x:{...F, fusionArma:true}, d:{icon:F.icon}}, desc:`${F.armaIcon} + ${BONUS_DEFS[F.tactico].icon} ${BONUS_DEFS[F.tactico].name}: ${F.desc}`, cinta:'FUSIÓN', cintaColor:'bg-fuchsia-400', borde:'border-fuchsia-400/70 bg-zinc-900',
         aplicar:() => { fus.push(id); this.app.progreso.descubrir('fusiones', id); }}; });
     const supers = superDisponibles(this.app, r).slice(0, 1).map(id => { const S = SUPERPOTENCIADORES[id];
-      return {icon:S.icon, nombre:S.nombre, desc:S.desc, cinta:'SÚPER', borde:'border-amber-400/70 bg-zinc-900', aplicar:() => { sup.push(id); this.app.progreso.descubrir('potenciadores', id); }}; });
+      return {icon:S.icon, nombre:S.nombre, desc:S.desc, color:'#f59e0b', vista:{kind:'pot', id, x:S, d:{icon:S.icon}}, cinta:'SÚPER', borde:'border-amber-400/70 bg-zinc-900', aplicar:() => { sup.push(id); this.app.progreso.descubrir('potenciadores', id); }}; });
     const ops = [...fusiones.slice(0, 1), ...supers, ...normales].slice(0, 3);
     if (ops.length) ops[0].sugerido = true;
     return ops;
   }
   /** Opciones de táctico (nuevo, mejorar, fusionar tácticos o reparar la base), con la sugerencia del asistente. */
   opcionesTactico(){
-    const l = this.run.loadout, rng = this.app.rng, ops = l.opciones('tactico', rng);
+    const l = this.run.loadout, rng = this.app.rng, T = tropaDe(this.app.progreso);
+    // Tácticos que abren fusiones con las armas equipadas: siempre sale al menos uno entre las 3 opciones
+    const armas = new Set([...this.mundo.tiposSoldado].map(t => T.equipo[t]?.arma).filter(Boolean)), hechas = new Set(this.run.fusionesArma ?? []);
+    const fusionDe = id => Object.values(FUSIONES_ARMA).filter(f => f.tactico === id && armas.has(f.arma) && !hechas.has(f.id));
+    // Valor de una opción: primero subir un táctico que ya abre fusiones; si es nuevo, el que cubre armas que aún no tienen ninguno
+    const cubiertas = new Set(l.tacticos.flatMap(b => fusionDe(b.id).map(f => f.arma)));
+    const valorTac = op => op.accion === 'fusionar' ? 300 : op.accion === 'mejorar' ? 100 + op.bonus.nivel : 10 * new Set(fusionDe(op.id).map(f => f.arma).filter(a => !cubiertas.has(a))).size + fusionDe(op.id).length;
+    const todas = l.opciones('tactico', rng, 12), utiles = todas.filter(op => (op.accion === 'nuevo' && fusionDe(op.id).length) || (op.accion === 'mejorar' && fusionDe(op.bonus.id).length))
+      .sort((a, b) => valorTac(b) - valorTac(a));
+    const ops = [...new Set([...todas.filter(op => op.accion === 'fusionar').slice(0, 1), ...utiles.slice(0, 1), ...todas])].slice(0, 3);
     let mejor = -1;
     if (this.ayuda >= 1){
       const w = this.mundo, v = w.vistos, total = Math.max(1, Object.values(v).reduce((a, b) => a + b, 0)), cuenta = ids => ids.reduce((s, id) => s + (v[id] ?? 0), 0) / total;
@@ -683,7 +747,9 @@ class BattleScene extends Scene {
         op.accion === 'fusionar' ? [BONUS_DEFS[op.receta.resultado].icon, `Fusionar: ${BONUS_DEFS[op.receta.resultado].name}`, `${BONUS_DEFS[op.receta.a].name} + ${BONUS_DEFS[op.receta.b].name} → nivel 4 y libera un espacio`] :
         op.accion === 'mejorar' ? [op.bonus.def.icon, `${op.bonus.def.name} → Nv ${op.bonus.nivel + 1}`, op.bonus.def.desc] :
         [BONUS_DEFS[op.id].icon, `${BONUS_DEFS[op.id].name} (nuevo)`, BONUS_DEFS[op.id].desc];
-      return {icon, nombre, desc, sugerido:k === mejor, aplicar:() => {
+      const tid = op.accion === 'nuevo' ? op.id : op.accion === 'mejorar' ? op.bonus.id : null, fus = tid ? fusionDe(tid) : [], nv = op.accion === 'mejorar' ? op.bonus.nivel + 1 : 1;
+      const extra = fus.length ? ` · ⚗️ En nivel 3 abre fusión con ${[...new Set(fus.map(f => f.armaIcon))].join(' ')}` : '';
+      return {icon, nombre:nombre.replace(/ → Nv \d+$/, ''), desc:desc + extra, tactico:tid, nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, color:tid ? COLOR_TAC[tid] ?? '#38bdf8' : '#38bdf8', sugerido:k === mejor, cinta: op.accion === 'fusionar' ? 'FUSIÓN' : fus.length && nv >= 3 ? '⚗️ ABRE FUSIÓN' : null, cintaColor:op.accion === 'fusionar' ? 'bg-amber-400' : 'bg-fuchsia-400', aplicar:() => {
         if (op.accion === 'reparar') this.run.base.vida = Math.min(this.run.base.vidaMax, this.run.base.vida + 30); else l.aplicar(op);
         const nuevoId = op.accion === 'nuevo' ? op.id : op.accion === 'fusionar' ? op.receta.resultado : null;
         if (nuevoId) this.app.progreso.descubrir(BONUS_DEFS[nuevoId].fusion ? 'fusiones' : 'tacticos', nuevoId);

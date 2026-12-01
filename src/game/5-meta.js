@@ -119,7 +119,7 @@ class VistaPrevia extends Renderer {
 /* ---------- Catálogo ---------- */
 class CatalogoScene extends Scene {
   enter(){ this.tab ??= 'cartas'; this.todo = !!this.app.progreso.data.todo; this.pintar(); }   // «ver todo» solo existe con el modo desarrollador   // en modo desarrollo se ve todo
-  exit(){ cancelAnimationFrame(this.raf); this.soltarVisores(); if (this.tecla) document.removeEventListener('keydown', this.tecla); this.tecla = null; }
+  exit(){ cancelAnimationFrame(this.raf); this.soltarVisores(); clearInterval(this.turnoCartas); if (this.tecla) document.removeEventListener('keydown', this.tecla); this.tecla = null; }
   soltarVisores(){ this.obs?.disconnect(); (this.visores ?? []).forEach(v => v.dispose()); this.visores = []; }
   conocido(cat, id){ return this.todo || this.app.progreso.conocido(cat, id); }
   dominioDisponible(dom){ const d = this.app.progreso.data; return this.todo || dom.tipos.some(t => d.todo || this.app.tipoDesbloqueado(t)); }
@@ -150,7 +150,7 @@ class CatalogoScene extends Scene {
   tile(it, i){
     const desconocido = !it.ok, nombre = desconocido ? (it.kind === 'carta' ? '🔒 ' + it.name : 'Desconocido') : it.name;
     if (it.kind === 'carta') return `<button data-item="${i}" class="relative flex justify-center touch-manipulation transition-transform active:scale-95" aria-label="${nombre}">
-      <span class="${desconocido ? 'grayscale opacity-40' : ''}">${cartaHTML(it.c, it.dom, {attr:'', chica:true})}</span>${desconocido ? '<span class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-950/90 px-2 py-1 text-sm">🔒</span>' : ''}</button>`;   // sin recuadro extra: solo la carta
+      <span class="${desconocido ? 'grayscale opacity-40' : ''}">${cartaHTML(it.c, it.dom, {attr:'', chica:true, quieto:true})}</span>${desconocido ? '<span class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-950/90 px-2 py-1 text-sm">🔒</span>' : ''}</button>`;   // sin recuadro extra: solo la carta
     const vista = vitrina3D() && it.kind !== 'carta' ? `<canvas data-prev="${i}" class="block aspect-[120/70] w-full rounded-lg bg-gradient-to-b from-[#0b1023] to-[#312e81] ${desconocido ? 'brightness-0 opacity-60' : ''}"></canvas>`   // vitrina 3D animada
       : it.kind === 'fusion' ? fusionAnim(it.d.icon, desconocido)
       : it.kind === 'carta' ? `<div class="flex justify-center py-1 ${desconocido ? 'grayscale opacity-40' : ''}">${cartaHTML(it.c, it.dom, {attr:'', chica:true})}</div>`
@@ -175,8 +175,24 @@ class CatalogoScene extends Scene {
     </div>`).onclick = e => this.click(e);
     this.animar();
   }
+  /** Cartas del catálogo: solo 8 (de las que se ven) se animan a la vez, cada una con 1 a 3 efectos al azar:
+      destello en el borde, el icono que se mueve y la carta que se balancea. Cada poco cambia el turno. */
+  rotarCartas(){
+    const cont = this.app.root.querySelector('[data-item]')?.parentElement; if (!cont || this.tab !== 'cartas' || this.detalle) return;
+    const cr = cont.getBoundingClientRect(), todas = [...cont.querySelectorAll('[data-item]')];
+    const EF = ['cat-brillo', 'cat-icono', 'cat-balanceo'];
+    todas.forEach(b => { b.classList.remove(...EF); b.querySelectorAll('[data-quieto]').forEach(c => c.dataset.quieto = '1'); });
+    const visibles = todas.filter(b => { const r = b.getBoundingClientRect(); return r.bottom > cr.top && r.top < cr.bottom; });
+    for (const b of this.app.rng.shuffle(visibles).slice(0, 8)){
+      const efectos = this.app.rng.shuffle([...EF]).slice(0, 1 + Math.floor(this.app.rng.next() * 3));
+      b.classList.add(...efectos); b.style.setProperty('--retraso', `${(this.app.rng.next() * 0.8).toFixed(2)}s`);
+      if (efectos.includes('cat-icono')) b.querySelectorAll('[data-quieto]').forEach(c => c.dataset.quieto = '0');
+    }
+  }
   animar(){
-    this.soltarVisores();
+    this.soltarVisores(); clearInterval(this.turnoCartas);
+    if (this.tab === 'cartas'){ this.rotarCartas(); this.turnoCartas = setInterval(() => this.rotarCartas(), 3200);
+      this.app.root.querySelector('[data-item]')?.parentElement?.addEventListener('scroll', () => { clearTimeout(this.trasScroll); this.trasScroll = setTimeout(() => this.rotarCartas(), 200); }, {passive:true}); }
     // Solo se dibujan las fichas visibles (y, con la ficha grande abierta, solo esa)
     this.obs = new IntersectionObserver(es => es.forEach(e => { const v = this.visores.find(v => v.cv === e.target); if (v) v.visible = e.isIntersecting; }));
     const vistas = [...this.app.root.querySelectorAll('canvas[data-prev], canvas[data-grande]')].map(cv => {
@@ -359,12 +375,12 @@ class MazoScene extends Scene {
       ${this.bancoCategorias(D)}`;
   }
   /** Banco de cartas del Mazo: primero las categorías; al tocar una se ven solo sus cartas. */
-  bancoCategorias(D){
-    const cats = categoriasDe(D.id, D.cartas.all().filter(c => !c.free && this.app.cartaDesbloqueada(c.id)));
-    if (this.catM && (this.catM.dom !== D.id || !cats.some(k => k.id === this.catM.id))) this.catM = null;
-    const cat = cats.length === 1 ? cats[0] : this.catM && cats.find(k => k.id === this.catM.id);
-    if (!cat) return `<div class="mt-2 flex flex-wrap justify-center gap-2">${cats.map(k => categoriaHTML(k, D, {chica:true})).join('')}</div>`;
-    return `<div class="mt-2 flex flex-wrap justify-center gap-2">${cats.length > 1 ? volverCatHTML(true) : ''}${cat.cartas.map(c => { const P = this.app.progreso;
+  bancoCategorias(D){                                                   // mismo menú que en batalla; se vuelve tocando la pestaña del área activa
+    const raiz = arbolCartas([D], D => D.cartas.all().filter(c => !c.free && this.app.cartaDesbloqueada(c.id)));
+    const {nodo, ruta} = navegarCartas(raiz, this.navM?.dom === D.id ? this.navM.ruta : []); this.navM = {dom:D.id, ruta};
+    const pista = ruta.length ? `<p class="mt-1 text-center text-[11px] text-zinc-500">Toca la pestaña <b>${D.icon} ${AREA_CORTA[D.id]}</b> para volver.</p>` : '';
+    if (nodo.hijos) return `${pista}<div class="mt-2 flex flex-wrap justify-center gap-2">${nodo.hijos.map(k => categoriaHTML(k, D, {chica:true})).join('')}</div>`;
+    return `${pista}<div class="mt-2 flex flex-wrap justify-center gap-2">${nodo.cartas.map(c => { const P = this.app.progreso;
         if (P.enMazo(c.id)) return cartaHTML(c, D, {attr:`data-pick="${c.id}" style="touch-action:none"`, chica:true});
         return `<span class="relative inline-block" title="Juégala ${USOS_MAZO} veces en batalla"><span class="pointer-events-none block opacity-40 grayscale">${cartaHTML(c, D, {attr:'', chica:true})}</span>
           <span class="absolute inset-x-1 bottom-2 rounded-lg bg-zinc-950/90 px-1 py-1 text-center text-[10px] font-bold text-amber-300">🔒 ${P.usos(c.id)}/${USOS_MAZO} usos</span></span>`; }).join('')}</div>`;
@@ -372,8 +388,10 @@ class MazoScene extends Scene {
   click(e){
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'volver') return this.armando ? (this.armando = null, this.pintar()) : this.app.go(new MenuScene(this.app));
-    const tab = e.target.closest('[data-tab]')?.dataset.tab; if (tab){ this.dom = tab; this.armando = null; return this.pintar(); }
-    const cat = e.target.closest('[data-cat]')?.dataset.cat; if (cat != null && this.armando){ this.catM = cat ? {dom:this.dom, id:cat} : null; return this.pintar(); }
+    const tab = e.target.closest('[data-tab]')?.dataset.tab;
+    if (tab && tab === this.dom && this.armando && this.navM?.ruta.length){ this.navM.ruta = this.navM.ruta.slice(0, -1); return this.pintar(); }   // la pestaña activa vuelve un nivel
+    if (tab){ this.dom = tab; this.armando = null; return this.pintar(); }
+    const cat = e.target.closest('[data-cat]')?.dataset.cat; if (cat && this.armando){ this.navM = {dom:this.dom, ruta:[...(this.navM?.ruta ?? []), cat]}; return this.pintar(); }
     const b = e.target.closest('[data-borrar]')?.dataset.borrar; if (b != null){ const l = [...this.lista]; l.splice(+b, 1); this.app.progreso.guardarMazo(this.dom, l); return this.pintar(); }
     if (a === 'combinar'){ this.armando = {cartas:[], nombre:`Carta compuesta ${this.lista.length + 1}`}; return this.pintar(); }
     const ed = e.target.closest('[data-editar]')?.dataset.editar;

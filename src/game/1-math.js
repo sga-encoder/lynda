@@ -397,17 +397,25 @@ class ProblemFactory {
   /** `ok` (opcional) decide si un tipo está desbloqueado (Ruta, Aprender o modo desarrollo). */
   disponibles(modo, doneKeys, todo, ok = t => todo || t.unlocked(doneKeys)){ return this.tipos(modo).filter(ok); }
   /** Problema según el modo; en misiones altas pesan más los tipos difíciles. */
-  create({doneKeys, mision, modo, todo, ok}){
+  /** `peso(t)` (opcional) reparte la probabilidad de cada tipo; `pasos` = [mínimo, máximo] de pasos preferidos (dificultad). */
+  create({doneKeys, mision, modo, todo, ok, peso, pasos = [1, 10]}){
     let pool = this.disponibles(modo, doneKeys, todo, ok);
     if (!pool.length) pool = this.tipos(modo).filter(t => t.tier === 1);
     const maxTier = Math.max(...pool.map(t => t.tier));
-    const weighted = pool.flatMap(t => Array(t.tier >= Math.min(maxTier, mision) ? 3 : 1).fill(t));
-    for (let tries = 0; tries < 40; tries++){
+    const weighted = pool.flatMap(t => Array(peso ? Math.max(1, Math.round(peso(t))) : t.tier >= Math.min(maxTier, mision) ? 3 : 1).fill(t));
+    let reserva = null;
+    for (let tries = 0; tries < 60; tries++){
       const type = this.rng.pick(weighted), dom = type.dominio, root = dom.normalizar(type.make(this.rng));
       if (dom.resuelto(root)) continue;
       const par = dom.solver.distance(root);
-      if (Number.isFinite(par) && par >= (type.mode === 'expr' ? 1 : 2) && par <= 10) return {type, dom, root, par, solucion:dom.solver.resolver(root)};
+      if (!(Number.isFinite(par) && par >= (type.mode === 'expr' ? 1 : 2) && par <= 10)) continue;
+      const p = {type, dom, root, par};
+      const holgura = Math.floor(tries / 12);                           // si cuesta encontrar uno del largo pedido, se acepta poco a poco uno más corto
+      const nuevo = peso && peso(type) >= 4 && this.rng.next() < 0.35;   // el concepto nuevo de la misión también sale aunque sea corto
+      if ((par >= pasos[0] - holgura || nuevo) && par <= pasos[1]) return {...p, solucion:dom.solver.resolver(root)};   // largo según la dificultad
+      if (!reserva || Math.abs(par - pasos[0]) < Math.abs(reserva.par - pasos[0])) reserva = p;
     }
+    if (reserva) return {...reserva, solucion:reserva.dom.solver.resolver(reserva.root)};
     throw new Error('No se pudo generar un problema');
   }
 }

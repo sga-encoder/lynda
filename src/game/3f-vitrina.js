@@ -319,13 +319,14 @@ const Emblemas = (() => {
       for (const cv of vivos){
         if (!cv.isConnected){ vivos.delete(cv); io.unobserve(cv); continue; }
         if (visibles.get(cv) === false) continue;
+        if (cv.dataset.quieto === '1' && cv.pintadoE) continue;          // catálogo: solo se mueven las cartas activas (el resto queda quieto)
         const b = cv.getBoundingClientRect(); if (!b.width) continue;
         const px = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(b.width * px), h = Math.round(b.height * px);
         if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
         const col = Kit3D.color(cv.dataset.color), tex = texEmoji(cv.dataset.emblema, cv.dataset.color);
         if (cara.map !== tex){ cara.map = tex; cara.emissiveMap = tex; cara.needsUpdate = true; }
         lado.color.copy(col); lado.emissive.copy(col); borde.material.color.copy(col);
-        const f = t * 1.2 + cv.faseE;
+        const f = cv.dataset.quieto === '1' ? cv.faseE * 0.1 : t * 1.2 + cv.faseE; cv.pintadoE = true;
         gema.rotation.y = Math.sin(f) * 0.75 + ((f % 9) < 1 ? (f % 9) * 6.283 : 0);   // se balancea y de vez en cuando da una vuelta completa
         gema.position.y = borde.position.y = Math.sin(f * 1.7) * 0.6;
         borde.rotation.z = f * 0.3;

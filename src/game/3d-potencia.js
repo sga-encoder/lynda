@@ -57,15 +57,21 @@ const FUSIONES_ARMA = {};          // id → {id, arma, tipo, tactico, icon, nom
     w++;
   } }
 /** Fusiones de arma que ya se pueden elegir para un arma en esta partida. */
+/** Tácticos en nivel 3 (o más). Un táctico fusionado con otro (nivel 4) cuenta por los dos que lo formaron. */
+function tacticosNivel3(run){
+  const out = new Set();
+  for (const b of run.loadout?.tacticos ?? []){ if (b.nivel < 3) continue; out.add(b.id);
+    if (b.def?.fusion) for (const f of FUSIONES) if (f.resultado === b.id){ out.add(f.a); out.add(f.b); } }
+  return out;
+}
 /** Niveles de potenciadores que pide la siguiente fusión de un arma: 2, 4, 6, 8… */
 const nivelesParaFusion = hechas => 2 + 2 * hechas;
 function fusionesDisponibles(run, armaId){
   const pot = run.potenciadores ?? {}, niveles = PLANTILLAS_POT.reduce((t, p) => t + (pot[`${armaId}:${p.k}`] ?? 0), 0);
   const hechas = (run.fusionesArma ?? []).filter(id => FUSIONES_ARMA[id]?.arma === armaId).length;
   if (niveles < nivelesParaFusion(hechas)) return [];
-  const tacs = new Set((run.loadout?.tacticos ?? []).map(b => b.id));
-  return Object.values(FUSIONES_ARMA).filter(f => f.arma === armaId && !(run.fusionesArma ?? []).includes(f.id))
-    .sort((a, b) => tacs.has(b.tactico) - tacs.has(a.tactico)).map(f => f.id);   // primero las de un táctico de tu equipo
+  const tacs = tacticosNivel3(run);                                   // el táctico debe estar en nivel 3
+  return Object.values(FUSIONES_ARMA).filter(f => f.arma === armaId && tacs.has(f.tactico) && !(run.fusionesArma ?? []).includes(f.id)).map(f => f.id);
 }
 /** Efecto total de los potenciadores para un tipo de soldado (con su arma equipada). */
 function efectoPotencia(run, armaId){
@@ -101,7 +107,7 @@ const FX_ARMA = {
 /** Potenciadores que muestra una ficha del catálogo: uno al máximo, o los 6 a la vez («todos»). */
 function potenciadoresMuestra(it){
   if (it.pot === 'todos') return Object.fromEntries(PLANTILLAS_POT.map(p => [`${it.arma}:${p.k}`, MAX_POT]));
-  return it.pot ? {[it.pot]:MAX_POT} : {};
+  return it.pot ? {...(it.base ?? {}), [it.pot]:it.nivel ?? MAX_POT} : {};   // en el selector: lo que ya tiene el arma + el nivel que se elige
 }
 /** Aspecto del disparo según el arma y sus potenciadores (tamaño, estela, color, chispas…). */
 function fxDisparo(run, armaId){

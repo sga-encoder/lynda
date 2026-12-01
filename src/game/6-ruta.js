@@ -12,12 +12,38 @@
 
 /* ---------- Dificultades ---------- */
 const DIFICULTADES = [
-  {id:'recluta', icon:'🌱', nombre:'Recluta', desc:'Enemigos lentos y con poca vida.', vel:0.85, vida:0.8, cantidad:0.85, tier:0},
-  {id:'soldado', icon:'⚔️', nombre:'Soldado', desc:'La experiencia normal.', vel:1, vida:1, cantidad:1, tier:0},
-  {id:'veterano', icon:'🔥', nombre:'Veterano', desc:'Más rápidos, más resistentes y problemas más largos.', vel:1.15, vida:1.25, cantidad:1.2, tier:1},
-  {id:'leyenda', icon:'💀', nombre:'Leyenda', desc:'Solo para quien domina todas las propiedades.', vel:1.3, vida:1.55, cantidad:1.4, tier:2},
+  // vel: rapidez de los enemigos (hay que resolver más rápido; se suma al control de velocidad ×1–×4) · pasos: largo de los problemas
+  {id:'recluta', icon:'🌱', nombre:'Recluta', desc:'Enemigos lentos y problemas cortos (1 a 3 pasos).', vel:0.75, vida:0.8, cantidad:0.85, tier:0, pasos:[1, 3]},
+  {id:'soldado', icon:'⚔️', nombre:'Soldado', desc:'La experiencia normal: problemas de 2 a 5 pasos.', vel:1, vida:1, cantidad:1, tier:0, pasos:[2, 5]},
+  {id:'veterano', icon:'🔥', nombre:'Veterano', desc:'Enemigos un 30 % más rápidos y resistentes; problemas de 3 a 7 pasos.', vel:1.3, vida:1.3, cantidad:1.2, tier:1, pasos:[3, 7]},
+  {id:'leyenda', icon:'💀', nombre:'Leyenda', desc:'Enemigos un 60 % más rápidos; problemas de 4 a 10 pasos. Hay que responder muy rápido.', vel:1.6, vida:1.6, cantidad:1.4, tier:2, pasos:[4, 10]},
 ];
 const dificultad = id => DIFICULTADES.find(d => d.id === id) ?? DIFICULTADES[1];
+
+/* ---------- Conceptos de cada mundo: se acumulan misión a misión ----------
+   Misión 1: 2 conceptos · misión 2: esos 2 + 1 más · … · Soberano: todos. Los problemas
+   prefieren mezclar varios conceptos y usar el más nuevo. */
+const CONCEPTOS_MUNDO = {
+  fund:[['Términos semejantes', ['seme', 'oper', 'f-seme', 'n-seme']], ['Despejar', ['mover', 'div']], ['Distributiva', ['dist', 'n-dist']],
+        ['Productos notables', ['n-binom', 'n-cuad', 'n-sumdif']], ['Factorizar binomios', ['f-comun', 'f-difcuad']], ['Factorizar trinomios', ['f-tcp', 'f-trin1', 'f-trin2']]],
+  alg:[['Producto y cociente de potencias', ['p-prod', 'p-coc', 'p-uno', 'p-cero', 'a-oper']], ['Potencia de una potencia', ['p-pot', 'p-prodpot', 'p-cocpot']],
+       ['Raíces', ['r-prod', 'r-coc', 'r-pot', 'r-exacta']], ['Logaritmos', ['l-prod', 'l-coc', 'l-pot', 'l-inv']], ['Trigonometría', ['t-pit', 't-tan', 't-doble', 't-cos2', 't-par']]],
+  dif:[['Reglas básicas', ['d-suma', 'd-kf', 'd-cte', 'd-pot']], ['Tabla de derivadas', ['d-tabla']], ['Regla del producto', ['d-prod']], ['Regla de la cadena', ['d-cad']]],
+  int:[['Reglas básicas', ['i-suma', 'i-kf', 'i-cte', 'i-pot', 'i-c']], ['Tabla de integrales', ['i-ln', 'i-tabla']], ['Sustitución', ['i-sust']]],
+};
+const CONCEPTOS_POR_MISION = [2, 3, 4, 5, Infinity];
+/** Conceptos que entran en la misión `mm` (0–4) del mundo de `dominio`. */
+const conceptosMision = (dominio, mm) => (CONCEPTOS_MUNDO[dominio] ?? []).slice(0, CONCEPTOS_POR_MISION[Math.min(4, mm)]);
+/** Filtro y peso de los tipos de problema según los conceptos de la misión: más conceptos (y el más nuevo) → más probable. */
+function filtroConceptos(dominio, mm){
+  const cs = conceptosMision(dominio, mm); if (!cs.length) return null;
+  const concepto = new Map(cs.flatMap(([, ids], i) => ids.map(id => [id, i]))), todos = new Set((CONCEPTOS_MUNDO[dominio] ?? []).flatMap(([, ids]) => ids)), nuevo = cs.length - 1;
+  const usados = t => (CARTAS_DE_TIPO[t.id] ?? []).filter(id => todos.has(id));
+  return {
+    ok: t => usados(t).every(id => concepto.has(id)),
+    peso: t => { const k = new Set(usados(t).map(id => concepto.get(id))); return 1 + 2 * Math.max(0, k.size - 1) + (k.has(nuevo) && mm < 4 ? 3 : 0); },
+  };
+}
 
 /** Cartas que necesita cada tipo de problema (calculado con el solucionador): al desbloquear el tipo se desbloquean sus cartas. */
 const CARTAS_DE_TIPO = {
@@ -228,7 +254,7 @@ function fotoPartida(escena, nombre){
   return {
     app:'defensa-algebraica', version:VERSION_PARTIDA, id:r.idPartida ??= 'p' + Date.now().toString(36),
     nombre: nombre || `Misión ${r.mision} · oleada ${r.oleada}`, fecha:new Date().toISOString(), modo:d.modo, dificultad:d.dificultad ?? 'soldado',
-    run:{potenciadores:r.potenciadores ?? {}, supers:r.supers ?? [], fusionesArma:r.fusionesArma ?? [], xpTipo:r.xpTipo ?? {}, nivelTipo:r.nivelTipo ?? {}, potPend:r.potPend ?? {}, tacPend:r.tacPend ?? 0, mundo:r.mundo ?? null, mm:r.mm ?? 0, infinito:!!r.infinito, tipos:r.tipos ? [...r.tipos] : null, mision:r.mision, oleada:r.oleada, nivel:r.nivel, xp:r.xp, xpTotal:r.xpTotal, problemas:r.problemas, eficientes:r.eficientes, bajas:r.bajas, jefes:r.jefes,
+    run:{potenciadores:r.potenciadores ?? {}, supers:r.supers ?? [], fusionesArma:r.fusionesArma ?? [], xpTipo:r.xpTipo ?? {}, nivelTipo:r.nivelTipo ?? {}, potPend:r.potPend ?? {}, tacPend:r.tacPend ?? 0, xpTac:r.xpTac ?? 0, nivelTac:r.nivelTac ?? 1, mundo:r.mundo ?? null, mm:r.mm ?? 0, infinito:!!r.infinito, tipos:r.tipos ? [...r.tipos] : null, mision:r.mision, oleada:r.oleada, nivel:r.nivel, xp:r.xp, xpTotal:r.xpTotal, problemas:r.problemas, eficientes:r.eficientes, bajas:r.bajas, jefes:r.jefes,
       combosUsados:r.combosUsados, puntosMisiones:r.puntosMisiones, vida:r.base.vida, vidaMax:r.base.vidaMax, energia:r.energia.valor,
       armas:l.armas.map(b => [b.id, b.nivel]), tacticos:l.tacticos.map(b => [b.id, b.nivel]),
       combos:[]},
@@ -242,7 +268,7 @@ function runDesdeFoto(app, p){
   if (s.infinito){ r.infinito = true; r.tipos = new Set(s.tipos ?? []); }
   if (s.mundo){ r.mundo = s.mundo; r.mm = s.mm ?? 0; }
   r.potenciadores = {...(s.potenciadores ?? {})}; r.supers = [...(s.supers ?? [])]; r.fusionesArma = [...(s.fusionesArma ?? [])];
-  r.xpTipo = {...(s.xpTipo ?? {})}; r.nivelTipo = {...(s.nivelTipo ?? {})}; r.potPend = {...(s.potPend ?? {})}; r.tacPend = s.tacPend ?? 0;
+  r.xpTipo = {...(s.xpTipo ?? {})}; r.nivelTipo = {...(s.nivelTipo ?? {})}; r.potPend = {...(s.potPend ?? {})}; r.tacPend = s.tacPend ?? 0; r.xpTac = s.xpTac ?? 0; r.nivelTac = s.nivelTac ?? 1;
   Object.assign(r, {mision:s.mision, oleada:s.oleada, nivel:s.nivel, xp:s.xp, xpTotal:s.xpTotal, problemas:s.problemas, eficientes:s.eficientes, bajas:s.bajas, jefes:s.jefes,
     combosUsados:s.combosUsados, puntosMisiones:s.puntosMisiones, proceso:[...p.proceso], idPartida:p.id});
   r.loadout.armas = s.armas.filter(([id]) => BONUS_DEFS[id]).map(([id, n]) => new Bonus(id, n));

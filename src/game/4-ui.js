@@ -330,8 +330,8 @@ class BattleScene extends Scene {
       }
       if (this.mundo.anuncio){ this.aviso(this.mundo.anuncio); this.mundo.anuncio = null; }
       if (this.director.terminada(this.mundo)){
-        if (this.resuelto) this.oleadaTerminada();                 // solo se pasa de oleada con el problema resuelto
-        else if (!this.avisoPendiente){ this.avisoPendiente = true; this.mensaje('🧮 No quedan enemigos: termina este problema para pasar a la siguiente oleada.', 'amber'); }
+        if (!this.resuelto && !this.avisoPendiente){ this.avisoPendiente = true; this.aviso('⚡ Oleada superada con tu energía: el problema sigue en la siguiente'); }
+        this.oleadaTerminada();                                     // sin aliens y con energía se pasa de oleada (aunque falte el problema)
       }
       const espera = NIVELES_AYUDA[this.ayuda].espera;
       if (!this.pistaMostrada && !this.resuelto && !this.quiz && !this.capaAbierta && (now - this.tPaso) / 1000 > espera){ this.pistaMostrada = true; this.mostrarPista(); }
@@ -895,12 +895,12 @@ class BattleScene extends Scene {
     if (r.oleada === N) this.app.ruta.contar('misiones'); }   // 🧪 el laboratorio no cuenta para la Ruta
     if (r.oleada === N){ const pts = puntosMision(r.mision); this.app.progreso.ganarPuntos(pts); r.puntosMisiones += pts; const m = r.mision; setTimeout(() => this.aviso(`🏅 ¡Misión ${m} cumplida! +${pts} 🔬`), 2700); }
     if (nuevos.length) setTimeout(() => this.aviso(`📚 Nuevo en el catálogo (${nuevos.length})`), 5300);
-    const recien = (this.app.progreso.nuevos ?? []).splice(0);           // lo descubierto o usado por primera vez en esta oleada: con su render 3D
-    const conNovedades = f => recien.length ? this.mostrarNovedades(recien, f, 'Continuar ▸') : f();
-    if (r.oleada < N) return conNovedades(() => this.elegirFinOleada(() => { r.oleada++; this.iniciarOleada(); }));   // luego se eligen potenciadores y tácticos
+    // Lo descubierto se muestra (con su render 3D) al final de cada misión
+    const conNovedades = f => { const recien = (this.app.progreso.nuevos ?? []).splice(0); return recien.length ? this.mostrarNovedades(recien, f, 'Continuar ▸') : f(); };
+    if (r.oleada < N) return this.elegirFinOleada(() => { r.oleada++; this.iniciarOleada(); });   // se eligen potenciadores y tácticos
     if (r.mundo && r.lab){ this.victoriaTexto = '🧪 Prueba de laboratorio superada.'; return this.fin(true); }
     if (r.mundo) return this.misionMundoCumplida();
-    if (r.mision < MISIONES || r.infinito){ r.mision++; r.oleada = 1; r.base.vida = Math.min(r.base.vidaMax, r.base.vida + 25); return this.elegirFinOleada(() => this.pausaMision(r.mision - 1)); }
+    if (r.mision < MISIONES || r.infinito){ r.mision++; r.oleada = 1; r.base.vida = Math.min(r.base.vidaMax, r.base.vida + 25); return this.elegirFinOleada(() => conNovedades(() => this.pausaMision(r.mision - 1))); }
     return this.fin(true);
   }
   /** Misión de un mundo ganada: se marca el Comandante (o el Soberano) como derrotado. */
@@ -942,7 +942,7 @@ class BattleScene extends Scene {
         <span>Con pasos mínimos</span><b class="text-right">${r.eficientes}</b>
         <span>Combos usados</span><b class="text-right">${r.combosUsados}</b>
         <span>Enemigos derrotados</span><b class="text-right">${r.bajas}</b>
-        <span>Jefes derrotados</span><b class="text-right">${r.jefes}${r.infinito ? '' : '/' + MISIONES}</b>
+        <span>Jefes derrotados</span><b class="text-right">${r.jefes}${r.infinito ? '' : '/' + (r.mundo ? 1 : MISIONES)}</b>
         <span>XP total</span><b class="text-right">${Math.round(r.xpTotal)}</b>
         <span>🔬 por misiones</span><b class="text-right text-amber-300">+${r.puntosMisiones}</b>
         <span>🔬 por XP</span><b class="text-right text-amber-300">+${pts}</b>

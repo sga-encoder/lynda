@@ -24,8 +24,8 @@ class TutorialJuego {
       [() => padre('energia'), '⚡ La <b>energía</b>: la ganas resolviendo el problema de abajo. Sin energía, tus soldados no disparan.'],
       [() => padre('ola'), '🌊 Cuánto falta de la <b>oleada</b>. Esta misión tiene 3; en la última llega el Comandante.'],
       [() => S.$('tipos'), '🔫 Tus <b>tipos de soldado</b> y su nivel, y 🧠 tus <b>tácticos</b>. Cuando suben de nivel, al final de la oleada eliges mejoras.'],
-      [() => S.$('expr'), '⚖️ El <b>problema</b>: una balanza de figuras. Lo que hay a cada lado del <b>=</b> pesa lo mismo. Meta: dejar <b>una figura sola</b> en un lado.'],
-      [() => S.$('mano'), '🃏 Tus <b>cartas</b>. Primero tocas el área (🔷 Figuras) y luego la carta. 🧲 Agrupar iguales sirve en todas las áreas.'],
+      [() => S.$('expr'), '🧩 El <b>problema</b>: una fila de figuras y abajo la <b>🎯 meta</b>. Cada carta es una <b>regla</b> que cambia la fila. Aplícalas hasta que la fila quede igual a la meta.'],
+      [() => S.$('mano'), '🃏 Tus <b>cartas</b> (reglas). Primero tocas el área (🔷 Figuras) y luego la carta. 🧲 Juntar iguales sirve en todas las áreas.'],
       [() => S.$('tabsj'), 'Abajo: <b>🃏 Propiedades</b> (tus cartas; tócala otra vez para volver atrás), <b>📚 Mazo</b> (cartas compuestas que armas fuera de la partida) y <b>🪄 Paso libre</b> (escribir tú el paso; aquí no se usa).'],
       [() => S.app.root.querySelector('[data-a="pausa"]'), '⏸ <b>Pausa</b>: ves tu pelotón, potenciadores y tácticos. El botón ×1 cambia la velocidad del juego.'],
       [() => S.$('expr'), '🎮 ¡Vamos con una <b>oleada de prueba</b>! Te voy señalando qué tocar. Resuelve rápido para dar energía.', '¡Jugar! ▸'],
@@ -61,7 +61,7 @@ class TutorialJuego {
       for (let a = 0; a < ob.length && !par; a++) for (let b = 0; b < ob.length && !par; b++) if (a !== b && S.seme.c.juntarPar(S.raiz, ob[a], ob[b])) par = [a, b];
       if (par){ const [a, b] = S.seme.sel != null && par.includes(S.seme.sel) ? [S.seme.sel, par.find(x => x !== S.seme.sel)] : par;
         return S.seme.sel === a ? {el:q(`[data-h="expr"] [data-t="${b}"]`), txt:'Ahora toca la <b>otra figura igual</b> (o arrastra la primera encima).'}
-          : {el:q(`[data-h="expr"] [data-t="${a}"]`), arrastrar:true, txt:'🧲 <b>Arrastra</b> esta figura encima de la otra <b>igual</b> (misma forma y color), o tócalas una y luego la otra.'}; }
+          : {el:q(`[data-h="expr"] [data-t="${a}"]`), arrastrar:true, txt:'🧲 <b>Arrastra</b> esta figura encima de la otra <b>igual</b> que está a su lado, o tócalas una y luego la otra.'}; }
     }
     if (S.carta === m.carta) return {el:q(`[data-h="expr"] [data-t="${m.i}"]`), txt:`Toca aquí para usar <b>${m.carta.icon} ${m.carta.name}</b>.`};
     const id = UNIVERSALES['u-seme'].ids[S.dom.id] === m.carta.id ? 'u-seme' : m.carta.id;

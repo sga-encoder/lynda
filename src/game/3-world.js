@@ -138,12 +138,15 @@ class Arma {
 /* ---------- Director de oleadas ---------- */
 class WaveDirector {
   constructor(cfg, rng){ this.cfg = cfg; this.rng = rng; this.t = 1.0; this.problemasResueltos = 0; this.generados = 0; this.jefeT = cfg.jefe ? 4 : null; }
-  get generando(){ return this.problemasResueltos < this.cfg.problemas || this.generados < this.cfg.minimo || this.jefeT !== null; }
+  /** Si el problema no está resuelto pero tus soldados aún tienen ⚡ energía, la oleada puede terminar igual (el problema sigue en la siguiente). */
+  faltaProblema(m = this.m){ return this.problemasResueltos < this.cfg.problemas && !((m?.energia?.valor ?? 0) >= 1); }
+  get generando(){ return this.faltaProblema() || this.generados < this.cfg.minimo || this.jefeT !== null; }
   update(dt, m){
+    this.m = m;
     if (this.jefeT !== null && (this.jefeT -= dt) <= 0){
       m.enemigos.push(ENEMIGOS[this.cfg.jefe](0, this.cfg)); m.anuncio = `👹 ¡${ENEMIGOS[this.cfg.jefe](0, this.cfg).name}!`; m.sacudir(0.6); this.jefeT = null;
     }
-    if (!(this.problemasResueltos < this.cfg.problemas || this.generados < this.cfg.minimo) || (this.t -= dt) > 0) return;
+    if (!(this.faltaProblema(m) || this.generados < this.cfg.minimo) || (this.t -= dt) > 0) return;
     this.t = this.cfg.intervalo * (0.7 + this.rng.next() * 0.6) * (this.generados >= this.cfg.minimo ? BALANCE.esperaExtra : 1);   // cumplido el mínimo, llegan más espaciados mientras terminas el cálculo
     if (m.enemigos.length >= 24) return;                              // límite en pantalla (batallas más llenas)
     this.generados++;
@@ -160,7 +163,7 @@ class WaveDirector {
       e.x += g * 9; m.enemigos.push(e); if (g) this.generados++;
     }
   }
-  terminada(m){ return !this.generando && !m.enemigos.length; }
+  terminada(m){ this.m = m; return !this.generando && !m.enemigos.length; }
 }
 
 /* ---------- Mundo ---------- */

@@ -24,7 +24,7 @@ const dificultad = id => DIFICULTADES.find(d => d.id === id) ?? DIFICULTADES[1];
    Misión 1: 2 conceptos · misión 2: esos 2 + 1 más · … · Soberano: todos. Los problemas
    prefieren mezclar varios conceptos y usar el más nuevo. */
 const CONCEPTOS_MUNDO = {
-  desp:[['Agrupar iguales', ['g-seme']], ['Quitar de ambos lados', ['g-quitar']], ['Repartir', ['g-repartir']]],
+  desp:[['Juntar y separar', ['g-seme', 'g-separar']], ['Ordenar', ['g-cambiar']], ['Colores y opuestos', ['g-pintar', 'g-anular']]],
   fund:[['Términos semejantes', ['seme', 'oper', 'f-seme', 'n-seme']], ['Despejar', ['mover', 'div']], ['Distributiva', ['dist', 'n-dist']],
         ['Productos notables', ['n-binom', 'n-cuad', 'n-sumdif']], ['Factorizar binomios', ['f-comun', 'f-difcuad']], ['Factorizar trinomios', ['f-tcp', 'f-trin1', 'f-trin2']]],
   alg:[['Producto y cociente de potencias', ['p-prod', 'p-coc', 'p-uno', 'p-cero', 'a-oper']], ['Potencia de una potencia', ['p-pot', 'p-prodpot', 'p-cocpot']],
@@ -59,7 +59,7 @@ const CARTAS_DE_TIPO = {
   ineg:['i-suma', 'i-kf', 'i-pot', 'i-c'], irecip:['i-kf', 'i-sust', 'i-c'], ilin:['i-sust', 'i-c'],
   amix1:['p-prod', 'p-prodpot', 'p-pot', 'p-coc', 'p-uno'], amix2:['r-prod', 'r-exacta', 'r-pot', 'p-prod', 'p-coc', 'p-uno'], amix3:['p-prodpot', 'p-pot', 'p-coc', 'a-oper', 'p-uno'],
   amix4:['r-coc', 'r-pot', 'r-exacta', 'p-prod', 'p-uno'], amix5:['p-cocpot', 'p-pot', 'p-prod', 'p-coc', 'p-uno'],   // simplificaciones complejas
-  g1:['g-quitar'], g2:['g-seme', 'g-quitar'], g3:['g-repartir'], g4:['g-seme', 'g-quitar', 'g-repartir'],   // El Despertar (figuras)
+  g1:['g-seme'], g2:['g-cambiar'], g3:['g-seme', 'g-cambiar', 'g-separar'], g4:['g-pintar', 'g-anular'], g5:['g-seme', 'g-separar', 'g-cambiar', 'g-pintar', 'g-anular'],   // El Despertar (figuras)
   fac1:['f-comun'], fac2:['f-difcuad', 'f-comun'], fac3:['f-tcp', 'f-comun'], fac4:['f-trin1', 'f-tcp', 'f-comun'], fac5:['f-trin2', 'f-comun'],   // factorización
   fac6:['f-seme', 'f-trin1', 'f-comun'], fac7:['f-seme', 'f-difcuad', 'f-tcp'], fac8:['f-seme', 'f-trin2', 'f-comun'],   // simplificar y factorizar
   des1:['n-dist'], des2:['n-binom', 'n-seme'], des3:['n-cuad', 'n-seme'], des4:['n-sumdif'], des5:['n-binom', 'n-cuad', 'n-dist', 'n-seme'],   // productos notables (desarrollar)
@@ -76,7 +76,7 @@ const CARTAS_DE_TIPO = {
 const BASE_RUTA = {titulo:'Inicio', icon:'🚩'};
 const PRIMER_JUEGO = {difs:['recluta', 'soldado'], bonus:['rifle', 'amplificador', 'escudo'], soldados:['fusilero']};   // llega junto con el nivel mínimo
 /** Lo que se tiene desde el inicio: el mundo El Despertar (figuras) y lo básico para jugarlo. */
-const BASE_JUEGO = {tipos:['g1', 'g2', 'g3', 'g4'], ...PRIMER_JUEGO};
+const BASE_JUEGO = {tipos:['g1', 'g2', 'g3', 'g4', 'g5'], ...PRIMER_JUEGO};
 const PREMIOS_TEMA = {
   // Antes de «Suma y resta de polinomios» (nivel mínimo para jugar) no se entrega nada del juego
   'f-polinomios':{tipos:['simp1'], ...PRIMER_JUEGO}, 'f-lineales':{tipos:['lin1', 'lin2', 'simp3'], bonus:['laser', 'reclutas'], soldados:['pesado']}, 'f-factorizacion':{tipos:['simp2', 'simp4', 'dist', 'fac1', 'fac2', 'fac3', 'des1', 'des2', 'fac6'], bonus:['lenta'], soldados:['granadero']},

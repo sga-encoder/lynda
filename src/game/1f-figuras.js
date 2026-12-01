@@ -1,95 +1,99 @@
 /* =====================================================================
    DEFENSA ALGEBRAICA · 1f) Dominio de Figuras (mundo «El Despertar»)
-   Álgebra sin números: una balanza de figuras de colores.
-     🔺 🟦 🔺 = 🔺 🟦 🟦 🟦      →      🔺 = 🟦 🟦
-   Tres cartas con las mismas ideas del álgebra:
-     🧲 Agrupar iguales (términos semejantes: misma forma Y mismo color)
-     ⚖️ Quitar de ambos lados (lo que se hace en un lado, en el otro)
-     ✂️ Repartir en partes iguales (dividir ambos lados)
-   Meta: dejar UNA figura sola en un lado (y que no aparezca en el otro).
+   Juego de REGLAS DE CAMBIO (como los juegos de reescritura / patrón
+   objetivo): hay una fila de figuras y una META. Cada carta es una regla
+   que cambia una parte de la fila; se aplican hasta llegar a la meta.
+   Es lo mismo que hacer álgebra con propiedades, pero sin números:
+     🧲 Juntar iguales   🔺🔺 → 🔷 · 🔷🔷 → ⭐      (como x + x = 2x)
+     ✂️ Separar          🔷 → 🔺🔺 · ⭐ → 🔷🔷      (lo contrario)
+     🔄 Intercambiar     🔺🔵 → 🔵🔺               (el orden no importa: conmutativa)
+     🎨 Pintar           🔴 → 🟡 → 🔵 → 🔴         (cambiar por algo equivalente)
+     ☯️ Anular opuestos  ⚪⚫ → (nada)              (x − x = 0)
    ===================================================================== */
-/** Figuras: misma forma con distinto color NO son iguales (como 3x y 3x²). */
-const FIGURAS = {
-  tri:'🔺', cir:'🔵', cua:'🟩', est:'⭐', rom:'🔶', cor:'💜', cir2:'🔴', cua2:'🟦', rom2:'🔷', cua3:'🟨',
+const FIGURAS = {tri:'🔺', rom:'🔷', est:'⭐', roj:'🔴', ama:'🟡', azu:'🔵', ver:'🟩', bla:'⚪', neg:'⚫'};
+const CRECE = {tri:'rom', rom:'est'}, PARTE = {rom:'tri', est:'rom'};          // 🔺🔺 → 🔷 → … y al revés
+const PINTA = {roj:'ama', ama:'azu', azu:'roj'};                             // ciclo de colores
+const opuestos = (a, b) => (a === 'bla' && b === 'neg') || (a === 'neg' && b === 'bla');
+/** Estado: {fila:[ids], meta:[ids]}. */
+const filaFig = (fila, meta) => ({k:'fig', fila, meta});
+const keyFig = r => r.fila.join(',') + '→' + r.meta.join(',');
+const conFila = (r, fila) => filaFig(fila, r.meta);
+const resueltoFig = r => r.fila.join(',') === r.meta.join(',');
+const texFig = r => `${r.fila.map(f => FIGURAS[f]).join(' ')} → ${r.meta.map(f => FIGURAS[f]).join(' ')}`;   // (para el registro del proceso)
+/** Dibujo en HTML: la fila (cada figura tocable/arrastrable con data-t) y debajo la meta. */
+function htmlFig(r, marcas){
+  const fila = r.fila.map((f, i) => { const id = marcas?.get(`${i}`), [k, sel] = String(id ?? '').split(',');
+    return `<span ${id != null ? `data-t="${k}" ${sel ? 'data-sel' : ''}` : ''} class="inline-flex h-12 w-12 items-center justify-center rounded-xl text-[2rem] leading-none">${FIGURAS[f]}</span>`; }).join('');
+  const meta = r.meta.map(f => `<span class="inline-flex h-7 w-7 items-center justify-center text-xl leading-none">${FIGURAS[f]}</span>`).join('');
+  return `<span class="flex w-full flex-col items-center gap-1 py-1"><span class="flex flex-wrap items-center justify-center gap-1">${fila || '<span class="text-sm text-zinc-500">(vacío)</span>'}</span>
+    <span class="flex items-center gap-1 rounded-full bg-zinc-800/80 px-2 py-0.5"><b class="mr-1 text-[10px] uppercase tracking-wide text-amber-300">🎯 Meta</b>${meta}</span></span>`;
+}
+
+class CartaFig extends Card { constructor(info){ super({modes:['expr'], ...info}); } marcas(root, path){ return [path]; } }
+/** 🧲 Juntar iguales: dos figuras iguales, una al lado de la otra, se vuelven la figura más grande (se arrastra una sobre la otra). */
+class JuntarFig extends CartaFig {
+  constructor(){ super({id:'g-seme', name:'Juntar iguales', icon:'🧲', desc:'Dos figuras iguales juntas se vuelven una más grande', formulaHTML:'🔺🔺 → 🔷<br>🔷🔷 → ⭐', pista:'Hay dos figuras iguales una al lado de la otra: júntalas.',
+    rechazo:'❌ Solo se juntan <b>dos figuras iguales que estén una al lado de la otra</b> (🔺🔺 → 🔷, 🔷🔷 → ⭐).'}); }
+  targets(root){ const f = root.fila; return f.flatMap((x, i) => CRECE[x] && f[i + 1] === x ? [[i]] : []); }
+  marcas(root, [i]){ return [[i], [i + 1]]; }
+  apply(root, [i]){ const f = root.fila; return conFila(root, [...f.slice(0, i), CRECE[f[i]], ...f.slice(i + 2)]); }
+  terminosPar(root){ return root.fila.map((_, i) => [i]); }
+  juntarPar(root, [a], [b]){ const f = root.fila; if (Math.abs(a - b) !== 1 || f[a] !== f[b] || !CRECE[f[a]]) return null; return {raiz:this.apply(root, [Math.min(a, b)])}; }
+}
+/** ✂️ Separar: lo contrario de juntar. */
+class SepararFig extends CartaFig {
+  constructor(){ super({id:'g-separar', name:'Separar', icon:'✂️', desc:'Una figura grande se parte en dos más pequeñas iguales', formulaHTML:'🔷 → 🔺🔺<br>⭐ → 🔷🔷', pista:'La meta tiene figuras más pequeñas: separa la grande.'}); }
+  targets(root){ return root.fila.flatMap((x, i) => PARTE[x] ? [[i]] : []); }
+  apply(root, [i]){ const f = root.fila; return conFila(root, [...f.slice(0, i), PARTE[f[i]], PARTE[f[i]], ...f.slice(i + 1)]); }
+}
+/** 🔄 Intercambiar: dos figuras vecinas cambian de lugar (el orden no cambia lo que hay). */
+class CambiarFig extends CartaFig {
+  constructor(){ super({id:'g-cambiar', name:'Intercambiar', icon:'🔄', desc:'Dos figuras vecinas cambian de lugar', formulaHTML:'🔺🔵 → 🔵🔺', pista:'Está todo lo de la meta, pero en otro orden: intercambia vecinas.'}); }
+  targets(root){ const f = root.fila; return f.slice(0, -1).flatMap((x, i) => x !== f[i + 1] ? [[i]] : []); }
+  marcas(root, [i]){ return [[i], [i + 1]]; }
+  apply(root, [i]){ const f = [...root.fila]; [f[i], f[i + 1]] = [f[i + 1], f[i]]; return conFila(root, f); }
+}
+/** 🎨 Pintar: un círculo cambia al siguiente color 🔴 → 🟡 → 🔵 → 🔴. */
+class PintarFig extends CartaFig {
+  constructor(){ super({id:'g-pintar', name:'Pintar', icon:'🎨', desc:'Un círculo pasa al siguiente color', formulaHTML:'🔴 → 🟡 → 🔵 → 🔴', pista:'Un círculo no es del color de la meta: píntalo.'}); }
+  targets(root){ return root.fila.flatMap((x, i) => PINTA[x] ? [[i]] : []); }
+  apply(root, [i]){ const f = [...root.fila]; f[i] = PINTA[f[i]]; return conFila(root, f); }
+}
+/** ☯️ Anular opuestos: ⚪ y ⚫ juntos desaparecen. */
+class AnularFig extends CartaFig {
+  constructor(){ super({id:'g-anular', name:'Anular opuestos', icon:'☯️', desc:'Un ⚪ y un ⚫ juntos se anulan y desaparecen', formulaHTML:'⚪⚫ → (nada)', pista:'Hay un ⚪ junto a un ⚫: se anulan.'}); }
+  targets(root){ const f = root.fila; return f.slice(0, -1).flatMap((x, i) => opuestos(x, f[i + 1]) ? [[i]] : []); }
+  marcas(root, [i]){ return [[i], [i + 1]]; }
+  apply(root, [i]){ const f = root.fila; return conFila(root, [...f.slice(0, i), ...f.slice(i + 2)]); }
+}
+const cartasFiguras = () => new CardRegistry().register(new JuntarFig()).register(new SepararFig()).register(new CambiarFig()).register(new PintarFig()).register(new AnularFig());
+
+/* ---------- Problemas: se parte de la meta y se «deshace» con reglas al revés ---------- */
+const BASICAS = ['tri', 'rom', 'roj', 'ama', 'azu', 'ver'];
+/** Pasos al revés (desde la meta hacia el inicio). */
+const DESHACER = {
+  juntar:(f, r) => { const i = f.findIndex(x => PARTE[x]); if (i < 0) return null; const k = r.pick(f.flatMap((x, j) => PARTE[x] ? [j] : [])); return [...f.slice(0, k), PARTE[f[k]], PARTE[f[k]], ...f.slice(k + 1)]; },
+  separar:(f, r) => { const ks = f.flatMap((x, j) => CRECE[x] && f[j + 1] === x ? [j] : []); if (!ks.length) return null; const k = r.pick(ks); return [...f.slice(0, k), CRECE[f[k]], ...f.slice(k + 2)]; },
+  cambiar:(f, r) => { const ks = f.slice(0, -1).flatMap((x, j) => x !== f[j + 1] ? [j] : []); if (!ks.length) return null; const k = r.pick(ks), g = [...f]; [g[k], g[k + 1]] = [g[k + 1], g[k]]; return g; },
+  pintar:(f, r) => { const ks = f.flatMap((x, j) => PINTA[x] ? [j] : []); if (!ks.length) return null; const k = r.pick(ks), g = [...f]; g[k] = PINTA[PINTA[g[k]]]; return g; },   // dos pasos atrás = uno adelante
+  anular:(f, r) => { const k = r.int(0, f.length), par = r.next() < 0.5 ? ['bla', 'neg'] : ['neg', 'bla']; return [...f.slice(0, k), ...par, ...f.slice(k)]; },
 };
-const NOMBRE_FIG = {tri:'triángulo rojo', cir:'círculo azul', cua:'cuadrado verde', est:'estrella', rom:'rombo naranja', cor:'corazón morado', cir2:'círculo rojo', cua2:'cuadrado azul', rom2:'rombo azul', cua3:'cuadrado amarillo'};
-/** Balanza: {l:[{f, n}], r:[{f, n}]} (cada grupo son n figuras iguales juntas). */
-const balanza = (l, r) => ({k:'bal', l, r});
-const ladoDe = (b, s) => s === 0 ? b.l : b.r;
-const conLado = (b, s, g) => s === 0 ? balanza(g, b.r) : balanza(b.l, g);
-const totalFig = (g, f) => g.filter(x => x.f === f).reduce((t, x) => t + x.n, 0);
-const keyFig = b => [b.l, b.r].map(g => g.map(x => `${x.f}${x.n}`).join(',')).join('=');
-function texFig(b, marcas){
-  const lado = s => ladoDe(b, s).map((x, i) => { const t = `\\text{${FIGURAS[x.f].repeat(x.n)}}`, id = marcas?.get(`${s}.${i}`); return id == null ? t : `\\htmlData{t=${id}}{${t}}`; }).join('\\;\\;');
-  return `${lado(0)}\\;\\;=\\;\\;${lado(1)}`;
-}
-const repetidas = g => new Set(g.map(x => x.f)).size < g.length;
-/** Resuelto: una figura sola en un lado, que no está en el otro, y nada sin agrupar. */
-/** Dibujo en HTML (sin KaTeX): cada grupo es un recuadro tocable/arrastrable con data-t. */
-function htmlFig(b, marcas){
-  const lado = s => ladoDe(b, s).map((x, i) => { const id = marcas?.get(`${s}.${i}`), [k, sel] = String(id ?? '').split(',');
-    return `<span ${id != null ? `data-t="${k}" ${sel ? 'data-sel' : ''}` : ''} class="inline-flex items-center rounded-xl px-1.5 py-0.5 text-[1.7rem] leading-none tracking-[-.08em]">${FIGURAS[x.f].repeat(x.n)}</span>`; }).join('<span class="w-2"></span>');
-  return `<span class="inline-flex flex-wrap items-center justify-center gap-1 py-1">${lado(0)}<b class="mx-3 text-3xl text-zinc-300">=</b>${lado(1)}</span>`;
-}
-const resueltoFig = b => !repetidas(b.l) && !repetidas(b.r) && [0, 1].some(s => { const g = ladoDe(b, s); return g.length === 1 && g[0].n === 1 && !totalFig(ladoDe(b, 1 - s), g[0].f); });
-
-class CartaFig extends Card { constructor(info){ super({modes:['eq'], ...info}); } marcas(root, path){ return [path]; } }
-/** 🧲 Agrupar iguales: se arrastra una figura sobre otra igual (o se tocan las dos). */
-class AgruparFig extends CartaFig {
-  constructor(){ super({id:'g-seme', name:'Agrupar iguales', icon:'🧲', desc:'Junta figuras iguales (misma forma y mismo color)', formulaHTML:'🔺 🔺 → 🔺🔺', pista:'Hay dos grupos de la misma figura en un lado: júntalos.',
-    rechazo:'❌ No son iguales: solo se agrupan figuras con la <b>misma forma y el mismo color</b>.'}); }
-  targets(root){ return [0, 1].flatMap(s => { const g = ladoDe(root, s), vistos = new Set(); return g.flatMap((x, i) => { if (vistos.has(x.f) || g.filter(y => y.f === x.f).length < 2) return []; vistos.add(x.f); return [[s, i]]; }); }); }
-  marcas(root, [s, i]){ const g = ladoDe(root, s); return g.flatMap((x, j) => x.f === g[i].f ? [[s, j]] : []); }
-  apply(root, [s, i]){ const g = ladoDe(root, s), f = g[i].f, out = []; let puesto = false;
-    for (const x of g){ if (x.f !== f){ out.push(x); continue; } if (puesto) continue; puesto = true; out.push({f, n:totalFig(g, f)}); }
-    return conLado(root, s, out); }
-  terminosPar(root){ return [0, 1].flatMap(s => ladoDe(root, s).map((_, i) => [s, i])); }
-  juntarPar(root, [sa, ia], [sb, ib]){
-    if (sa !== sb || ia === ib) return null; const g = ladoDe(root, sa); if (g[ia].f !== g[ib].f) return null;
-    const out = g.flatMap((x, i) => i === ia ? [] : i === ib ? [{f:x.f, n:x.n + g[ia].n}] : [x]);
-    return {raiz:conLado(root, sa, out)};
+function problemaFig(r, n, ops, pasos){
+  for (let intento = 0; intento < 30; intento++){
+    const meta = Array.from({length:n}, () => r.pick(BASICAS)); let f = [...meta];
+    for (let p = 0; p < pasos; p++){ const g = DESHACER[r.pick(ops)](f, r); if (g) f = g; }
+    if (f.join() !== meta.join() && f.length <= 6) return filaFig(f, meta);
   }
+  return filaFig(['tri', 'tri'], ['rom']);
 }
-/** ⚖️ Quitar de ambos lados: la misma figura sale de los dos platillos (la balanza sigue equilibrada). */
-class QuitarFig extends CartaFig {
-  constructor(){ super({id:'g-quitar', name:'Quitar de ambos lados', icon:'⚖️', desc:'Saca la misma figura de los dos lados: la balanza sigue igual', formulaHTML:'🔺🟦 = 🟦🟦🟦<br>→ 🔺 = 🟦🟦', pista:'Una figura está en los dos lados: quítala de ambos.'}); }
-  targets(root){ return [0, 1].flatMap(s => ladoDe(root, s).flatMap((x, i) => { const otro = ladoDe(root, 1 - s), k = Math.min(totalFig(ladoDe(root, s), x.f), totalFig(otro, x.f));
-    const quedan = (g, f) => g.reduce((t, y) => t + (y.f === f ? 0 : y.n), 0) + Math.max(0, totalFig(g, f) - k);
-    return k && quedan(ladoDe(root, s), x.f) > 0 && quedan(otro, x.f) > 0 ? [[s, i]] : []; })); }   // nunca deja un platillo vacío
-  apply(root, [s, i]){
-    const f = ladoDe(root, s)[i].f, k = Math.min(totalFig(root.l, f), totalFig(root.r, f));
-    const quitar = g => { let falta = k; return g.map(x => { if (x.f !== f || !falta) return x; const q = Math.min(falta, x.n); falta -= q; return {f, n:x.n - q}; }).filter(x => x.n > 0); };
-    return balanza(quitar(root.l), quitar(root.r));
-  }
-}
-/** ✂️ Repartir: si un lado es un solo grupo de n figuras iguales, ambos lados se reparten en n partes. */
-class RepartirFig extends CartaFig {
-  constructor(){ super({id:'g-repartir', name:'Repartir en partes iguales', icon:'✂️', desc:'Si hay varias figuras iguales solas en un lado, reparte los dos lados en ese número de partes', formulaHTML:'🔺🔺 = 🟦🟦🟦🟦<br>→ 🔺 = 🟦🟦', pista:'Un lado tiene solo figuras iguales: reparte los dos lados en partes iguales.'}); }
-  targets(root){ return [0, 1].filter(s => { const g = ladoDe(root, s), n = g[0]?.n; return g.length === 1 && n > 1 && ladoDe(root, 1 - s).every(x => x.n % n === 0); }).map(s => [s, 0]); }
-  marcas(root, [s]){ return [0, 1].flatMap(t => ladoDe(root, t).map((_, j) => [t, j])); }
-  apply(root, [s]){ const n = ladoDe(root, s)[0].n, rep = g => g.map(x => ({f:x.f, n:x.n / n})); return balanza(rep(root.l), rep(root.r)); }
-}
-const cartasFiguras = () => new CardRegistry().register(new AgruparFig()).register(new QuitarFig()).register(new RepartirFig());
-
-/* ---------- Problemas: se arman desde la solución (🔺 = k figuras) ---------- */
-const sacarFig = (r, n) => r.shuffle(Object.keys(FIGURAS)).slice(0, n);
-/** Reparte n figuras f en 1 o 2 grupos (para que haya que agruparlas). */
-const gruposFig = (r, f, n, partir) => n >= 2 && partir ? (k => [{f, n:k}, {f, n:n - k}])(r.int(1, n - 1)) : [{f, n}];
 const tiposFiguras = [
-  new ProblemType({id:'g1', name:'Quitar de ambos lados', mode:'expr', needs:[], tier:1,
-    make: r => { const [A, B, C] = sacarFig(r, 3), c = r.int(1, 2), k = r.int(1, 2), otra = r.next() < 0.5;
-      return balanza(r.shuffle([{f:A, n:1}, {f:B, n:c}]), r.shuffle([{f:B, n:c + k}, ...(otra ? [{f:C, n:1}] : [])])); }}),
-  new ProblemType({id:'g2', name:'Agrupar y quitar', mode:'expr', needs:[], tier:1,
-    make: r => { const [A, B] = sacarFig(r, 2), c = r.int(2, 3), k = r.int(1, 2);
-      return balanza(r.shuffle([{f:A, n:1}, ...gruposFig(r, B, c, true)]), r.shuffle([...gruposFig(r, B, c + k, r.next() < 0.5)])); }}),
-  new ProblemType({id:'g3', name:'Repartir', mode:'expr', needs:[], tier:2,
-    make: r => { const [A, B, C] = sacarFig(r, 3), a = r.int(2, 3), k = r.int(1, 2), otra = r.next() < 0.4;
-      return balanza([{f:A, n:a}], r.shuffle([{f:B, n:a * k}, ...(otra ? [{f:C, n:a}] : [])])); }}),
-  new ProblemType({id:'g4', name:'Agrupar, quitar y repartir', mode:'expr', needs:[], tier:3,
-    make: r => { const [A, B] = sacarFig(r, 2), a = 2, k = r.int(1, 2), c = r.int(1, 2);
-      return balanza(r.shuffle([...gruposFig(r, A, a, true), {f:B, n:c}]), r.shuffle([{f:B, n:a * k + c}])); }}),
+  new ProblemType({id:'g1', name:'Juntar iguales', mode:'expr', needs:[], tier:1, make: r => problemaFig(r, r.int(2, 3), ['juntar'], 1)}),
+  new ProblemType({id:'g2', name:'Ordenar', mode:'expr', needs:[], tier:1, make: r => problemaFig(r, 3, ['cambiar'], r.int(1, 2))}),
+  new ProblemType({id:'g3', name:'Juntar y ordenar', mode:'expr', needs:[], tier:2, make: r => problemaFig(r, 3, ['juntar', 'cambiar', 'separar'], 2)}),
+  new ProblemType({id:'g4', name:'Colores y opuestos', mode:'expr', needs:[], tier:2, make: r => problemaFig(r, 3, ['pintar', 'anular'], 2)}),
+  new ProblemType({id:'g5', name:'Todas las reglas', mode:'expr', needs:[], tier:3, make: r => problemaFig(r, 3, ['juntar', 'separar', 'cambiar', 'pintar', 'anular'], 3)}),
 ];
 const cartasFig = cartasFiguras();
 DOMINIOS.desp = new Dominio({id:'desp', nombre:'Figuras', icon:'🔷', cartas:cartasFig, key:keyFig, tex:texFig, htmlExpr:htmlFig, resuelto:resueltoFig, normalizar:b => b, sinLibre:true,
   mano(){ return this.cartas.all(); }, piezas:() => [], ayudaLibre:() => '', libre:() => ({error:'En El Despertar no hay paso libre: usa las cartas.'}),
-  consigna:() => 'Deja una figura sola en un lado', distractores:() => [], prellenar:() => [], vista:() => '', tipos:tiposFiguras});
+  consigna:() => 'Llega a la meta con las reglas', distractores:() => [], prellenar:() => [], vista:() => '', tipos:tiposFiguras});

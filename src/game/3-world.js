@@ -14,7 +14,7 @@ const distP = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Estructuras alrededor de la base: pista de despegue y aterrizaje (pilotos), taller de reparación (ingenieros) y estación médica. */
 const ESTRUCTURAS = (() => { const B = {x:300, y:300}, P = (a, r) => ({x:B.x + Math.cos(a) * r, y:B.y + Math.sin(a) * r});
   return {pista:{...P(-0.35, 58), r:16, icon:'🛬', nombre:'Pista de despegue'}, taller:{...P(1.75, 56), r:12, icon:'🔧', nombre:'Taller de reparación'}, medica:{...P(3.85, 56), r:12, icon:'⛑️', nombre:'Estación médica'}}; })();
-const VIDA_ALIEN = 5;            // aguantan bastantes disparos: sin potenciadores la pelea dura          // los alienígenas aguantan varios disparos (se ve la pelea)
+const VIDA_ALIEN = 4.2;            // aguantan bastantes disparos: sin potenciadores la pelea dura          // los alienígenas aguantan varios disparos (se ve la pelea)
 
 class Pool {
   #libres = []; #crear;
@@ -536,7 +536,7 @@ class World {
         continue;
       }
       const presa = e.paso ? this.base : this.presaDe(e), alcance = presa === this.base ? MUNDO.base.r + 4 * e.escala : 6 + 4 * e.escala;
-      if (e.bajoTierra && distP(e, presa) < alcance + 40){ e.bajoTierra = false; this.polvo(e.x, e.y); this.explosion(e.x, e.y, '#a16207', 10); }
+      if (e.bajoTierra && (distP(e, presa) < alcance + 40 || this.soldados.some(x => !x.vuela && distP(x, e) < 45))){ e.bajoTierra = false; this.polvo(e.x, e.y); this.explosion(e.x, e.y, '#a16207', 10); }
       if (e.para && distP(e, this.base) <= e.para){                      // la reina se queda lejos invocando…
         if ((e.esperaT = (e.esperaT ?? 0) + dt) > 8){ e.esperaT = 0; e.para = Math.max(40, e.para * 0.8); }
         continue;
@@ -552,7 +552,7 @@ class World {
         const a = Math.atan2(presa.y - e.y, presa.x - e.x) + giro; e.rumbo = a; e.x += Math.cos(a) * vel * dt; e.y += Math.sin(a) * vel * dt; e.camina = true; continue;
       }
       e.camina = false; e.ataca = (e.ataca ?? 0) + dt;                   // cuerpo a cuerpo
-      if (presa === this.base){ this.base.dañar(e.dps * 2 * dt); this.bus.emit('base-dañada'); }
+      if (presa === this.base){ this.base.dañar(e.dps * 1.2 * dt); this.bus.emit('base-dañada'); }
       else { this.dañarSoldado(presa, e.dps * dt, e, true);
         if (e.jefe && Math.random() < dt * 0.5){ this.explosion(e.x, e.y, '#a8a29e', 10); this.soldados.filter(x => distP(x, e) < 20).forEach(x => this.dañarSoldado(x, 2, e)); this.sacudir(0.25); } }
     }

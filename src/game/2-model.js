@@ -307,7 +307,7 @@ function configOleada(mision, oleada){
   return {
     t, q,
     problemas: 1 + (oleada === OLEADAS && mision > 1 ? 1 : 0),
-    minimo: 16 + Math.round(q * 5),                                  // muchos más alienígenas por oleada (se ve la batalla)
+    minimo: 14 + Math.round(q * 4),                                  // muchos más alienígenas por oleada (se ve la batalla)
     intervalo: Math.max(0.5, 2.0 - q * 0.18),
     velocidad: 1 + q * 0.07,
     vida: 1 + q * 0.14,

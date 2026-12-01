@@ -186,7 +186,7 @@ class Combo {
 }
 const MAX_CARTAS_COMBO = 10;
 /** Ajuste de dificultad (calibrado con jugadores simulados: más lento al resolver → menos energía). */
-const BALANCE = {energiaPaso:0.85, costoRecluta:3, disparan:0.5, presionMision:0.08, esperaExtra:2.5, bonoProblema:35};
+const BALANCE = {energiaPaso:0.85, costoRecluta:3, disparan:0.85, presionMision:0.08, esperaExtra:2.5, bonoProblema:35};
 
 /* ---------- Modo asistido (3 niveles) ---------- */
 const NIVELES_AYUDA = [

@@ -125,6 +125,22 @@ const Kit3D = (() => {
       this.pos.set([x1 + nx, y1 + ny, z, x1 - nx, y1 - ny, z, x2 + nx, y2 + ny, z, x2 - nx, y2 - ny, z], p);
       this.col.set([C.r, C.g, C.b, a, C.r, C.g, C.b, a, C.r, C.g, C.b, a2, C.r, C.g, C.b, a2], q);
     }
+    /** Segmento en 3D (el ancho se abre hacia los lados, paralelo al suelo). */
+    seg3(x1, y1, z1, x2, y2, z2, w, c, a = 1, a2 = a){
+      if (this.n >= this.cap) return;
+      const dx = x2 - x1, dz = z2 - z1, L = Math.hypot(dx, dz), C = typeof c === 'string' ? color(c) : c;
+      const nx = L > 0.001 ? -dz / L * w / 2 : w / 2, nz = L > 0.001 ? dx / L * w / 2 : 0, ny = L > 0.001 ? 0 : 0;
+      const i = this.n++, p = i * 12, q = i * 16;
+      this.pos.set([x1 + nx, y1 + ny, z1 + nz, x1 - nx, y1 - ny, z1 - nz, x2 + nx, y2 + ny, z2 + nz, x2 - nx, y2 - ny, z2 - nz], p);
+      this.col.set([C.r, C.g, C.b, a, C.r, C.g, C.b, a, C.r, C.g, C.b, a2, C.r, C.g, C.b, a2], q);
+    }
+    /** Relámpago en 3D. */
+    zigzag3(x1, y1, z1, x2, y2, z2, w, c, a, partes = 6, desvio = 5){
+      let px = x1, py = y1, pz = z1;
+      for (let k = 1; k <= partes; k++){ const u = k / partes, j = k < partes ? desvio : 0;
+        const nx = x1 + (x2 - x1) * u + (Math.random() - 0.5) * j, ny = y1 + (y2 - y1) * u + (Math.random() - 0.5) * j, nz = z1 + (z2 - z1) * u + (Math.random() - 0.5) * j;
+        this.seg3(px, py, pz, nx, ny, nz, w, c, a); px = nx; py = ny; pz = nz; }
+    }
     /** Relámpago: zigzag entre dos puntos con desvío aleatorio. */
     zigzag(x1, y1, x2, y2, w, c, a, z = 0, partes = 6, desvio = 5){
       let px = x1, py = y1;

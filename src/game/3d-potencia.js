@@ -113,6 +113,10 @@ function potenciadoresMuestra(it){
 function fxDisparo(run, armaId){
   const f = {color:'#e5e7eb', forma:'bala', ...(FX_ARMA[armaId] ?? {})}, pot = run?.potenciadores ?? {}, n = k => pot[`${armaId}:${k}`] ?? 0;
   const out = {...f, r:1 + 0.3 * n('dano'), estela:n('cad') + n('alc'), perfora:n('perf') > 0, anillo:n('area'), chispas:n('crit') > 0};
+  // Cada potenciador pinta UNA parte del proyectil con su color (el mismo de su icono): más nivel, más grande o intensa esa parte
+  const P = {nucleo:'dano', estela:'cad', halo:'alc', anillo:'area', punta:'perf', chispas:'crit'};
+  out.partes = Object.fromEntries(Object.entries(P).filter(([, k]) => n(k) > 0).map(([parte, k]) => [parte, COLOR_POT[k]]));
+  if (n('cad') && !out.estela) out.estela = n('cad');
   for (const id of run?.fusionesArma ?? []){ const fu = FUSIONES_ARMA[id]; if (!fu || fu.arma !== armaId) continue;   // las fusiones cambian las partículas
     for (const [k, v] of Object.entries(fu.fx)) out[k] = typeof v === 'number' && k !== 'color' ? (out[k] ?? 0) + v : v; out.r += 0.3; }
   return out;

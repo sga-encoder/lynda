@@ -235,7 +235,7 @@ class BattleScene extends Scene {
           <div class="mt-1 flex items-center gap-1.5"><span>Nv <b data-h="nivel"></b></span><div data-barra3d="#38bdf8" class="h-1.5 flex-1 overflow-hidden rounded bg-zinc-800"><div data-h="xp" class="h-full bg-sky-400"></div></div><span class="flex items-center gap-0.5 rounded-full bg-zinc-800/80 py-0.5 pl-0.5 pr-2">${vitrina3D() ? '<span data-h="climaI" data-i3d="luna" class="mx-0.5 inline-block h-4 w-4"></span>' : ''}<span data-h="clima"></span></span></div>
           <div class="mt-1 flex items-center gap-1.5"><span data-i3d="ola" class="inline-block h-4 w-4">🌊</span><div data-barra3d="#d946ef" class="h-2 flex-1 overflow-hidden rounded bg-zinc-800"><div data-h="ola" class="h-full rounded bg-gradient-to-r from-violet-500 to-fuchsia-400 transition-[width] duration-300"></div></div><b data-h="olaN" class="w-9 text-right tabular-nums">0 %</b></div></div>
       </div>
-      <div class="relative mx-auto w-full max-w-3xl"><canvas data-h="cv" class="block aspect-[360/200] max-h-[38vh] w-full"></canvas>
+      <div class="relative mx-auto w-full max-w-3xl"><canvas data-h="cv" class="block aspect-[360/230] max-h-[42vh] w-full"></canvas>
         <div data-h="jefe" class="pointer-events-none absolute inset-x-3 top-1.5 hidden"><div class="flex justify-between text-[10px] font-bold text-rose-200"><span data-h="jefeN"></span><span data-h="jefeE"></span></div><div data-barra3d="#f43f5e" class="h-1.5 overflow-hidden rounded bg-black/60"><div data-h="jefeV" class="h-full bg-rose-500"></div></div></div>
         <div data-h="aviso" class="pointer-events-none absolute inset-x-0 top-1/3 px-2 text-center text-lg font-black text-white drop-shadow"></div></div>
       <div data-h="tipos" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-1.5 text-[10px]"></div>
@@ -248,6 +248,10 @@ class BattleScene extends Scene {
           <div class="flex items-center justify-between gap-2 text-xs text-zinc-400"><span data-h="tipo"></span><span class="flex items-center gap-2"><span data-h="pasos"></span><button data-a="pista" data-h="btnPista" class="hidden rounded-full border border-sky-500/60 bg-sky-500/10 px-2 py-1 text-sky-200 touch-manipulation">💡 Pista</button></span></div>
           <div data-h="expr" class="mt-1 flex min-h-16 items-center justify-center overflow-x-auto rounded-2xl bg-zinc-900 px-2 text-xl text-white [&_[data-mejor]]:!bg-emerald-400/40 [&_[data-mejor]]:!outline-emerald-300 [&_[data-t]]:cursor-pointer [&_[data-t]]:rounded-md [&_[data-t]]:bg-amber-400/30 [&_[data-t]]:outline [&_[data-t]]:outline-2 [&_[data-t]]:outline-amber-300 [&_[data-t='1']]:bg-sky-400/30 [&_[data-t='1']]:outline-sky-300 [&_[data-t='2']]:bg-fuchsia-400/30 [&_[data-t='2']]:outline-fuchsia-300 [&_[data-t='3']]:bg-lime-400/30 [&_[data-t='3']]:outline-lime-300"></div>
           <div data-h="msg" class="min-h-9 py-1 text-center text-sm"></div>
+          <div data-h="pad" class="relative -mx-3 flex min-h-12 flex-1 touch-none select-none items-end justify-center pb-1" title="Arrastra aquí para mover el mapa · pellizca para acercar">
+            <div class="flex items-center gap-1 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-1 text-sm">
+              ${[['izq', '◀'], ['arr', '▲'], ['aba', '▼'], ['der', '▶'], ['menos', '➖'], ['mas', '➕'], ['centro', '🎯']].map(([k, t]) => `<button data-cam="${k}" class="flex h-8 w-8 items-center justify-center rounded-xl text-zinc-200 active:bg-zinc-700" aria-label="Cámara ${k}">${t}</button>`).join('')}
+            </div><span class="pointer-events-none absolute inset-x-0 top-1 text-center text-[10px] text-zinc-600">↔ arrastra para mover el mapa · 🤏 pellizca para acercar</span></div>
         </div>
         <div data-h="quiz" class="hidden px-3 pb-2"></div>
         <div data-h="mano" class="flex min-h-[10.5rem] gap-1.5 overflow-x-auto px-2 pb-2 pt-4 [scrollbar-width:none] [&>*:first-child]:ml-auto [&>*:last-child]:mr-auto"></div>
@@ -262,6 +266,7 @@ class BattleScene extends Scene {
     this.app.piezas.host = () => this.$('libre');                  // el paso libre vive dentro de la batalla
     this.renderer = crearRenderer(this.$('cv'));                  // 3D (Three.js) o 2D según ⚙️ Configuración
     this.onResize = () => this.renderer.resize(); window.addEventListener('resize', this.onResize);
+    this.controlesCamara();
     this.bus.on('enemigo-muerto', ({xp, jefe, por}) => { r.bajas++; if (jefe) r.jefes++; if (por) this.ganarXPTipo(por, xp); this.ganarXP(xp * 0.25); });   // la baja da XP al tipo de soldado que la hizo
     this.bus.on('xp-tipo', ({tipo, xp}) => this.ganarXPTipo(tipo, xp));
     this.bus.on('base-destruida', () => this.fin(false));
@@ -271,6 +276,23 @@ class BattleScene extends Scene {
     this.pausado = false; this.ultimo = performance.now(); this.t = 0;
     this.loop = this.loop.bind(this); this.raf = requestAnimationFrame(this.loop);
     if (TutorialJuego.toca(this)) this.tutorial = new TutorialJuego(this);   // El Despertar, misión 1: recorrido y oleada de prueba guiada
+  }
+  /** Cámara del mapa: arrastrar (en la zona vacía o en el mapa), pellizcar y botones. */
+  controlesCamara(){
+    const C = this.renderer.camara, lim = () => { const dx = C.x - MUNDO.base.x, dy = C.y - MUNDO.base.y, d = Math.hypot(dx, dy), R = MUNDO.radio - 40; if (d > R){ C.x = MUNDO.base.x + dx / d * R; C.y = MUNDO.base.y + dy / d * R; } C.zoom = Math.max(0.6, Math.min(3.2, C.zoom)); };
+    const dedos = new Map(); let pinza = null;
+    const abajo = e => { if (e.target.closest('button')) return; dedos.set(e.pointerId, {x:e.clientX, y:e.clientY}); e.currentTarget.setPointerCapture?.(e.pointerId); if (dedos.size === 2){ const [a, b] = [...dedos.values()]; pinza = {d:Math.hypot(a.x - b.x, a.y - b.y), z:C.zoom}; } };
+    const mueve = e => { const p = dedos.get(e.pointerId); if (!p) return;
+      if (dedos.size === 2 && pinza){ p.x = e.clientX; p.y = e.clientY; const [a, b] = [...dedos.values()]; C.zoom = pinza.z * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(10, pinza.d); return lim(); }
+      const k = this.renderer.ancho / Math.max(1, this.renderer.cv.getBoundingClientRect().width);
+      C.x -= (e.clientX - p.x) * k; C.y -= (e.clientY - p.y) * k * 1.5; p.x = e.clientX; p.y = e.clientY; lim(); };
+    const arriba = e => { dedos.delete(e.pointerId); if (dedos.size < 2) pinza = null; };
+    for (const el of [this.$('pad'), this.$('cv')]){ el.addEventListener('pointerdown', abajo); el.addEventListener('pointermove', mueve); el.addEventListener('pointerup', arriba); el.addEventListener('pointercancel', arriba);
+      el.addEventListener('wheel', e => { e.preventDefault(); C.zoom *= e.deltaY < 0 ? 1.12 : 0.89; lim(); }, {passive:false}); }
+    this.$('cv').style.touchAction = 'none';
+    this.$('pad').addEventListener('click', e => { const k = e.target.closest('[data-cam]')?.dataset.cam; if (!k) return; e.stopPropagation(); const paso = 50 / C.zoom;
+      if (k === 'izq') C.x -= paso; if (k === 'der') C.x += paso; if (k === 'arr') C.y -= paso; if (k === 'aba') C.y += paso;
+      if (k === 'mas') C.zoom *= 1.25; if (k === 'menos') C.zoom /= 1.25; if (k === 'centro'){ C.x = MUNDO.base.x; C.y = MUNDO.base.y; C.zoom = 1.4; } lim(); });
   }
   exit(){ this.tutorial?.detener(); this.terminado = true; cancelAnimationFrame(this.raf); window.removeEventListener('resize', this.onResize); this.app.piezas.cerrar(); this.renderer.dispose?.(); }
   pause(){ if (!this.terminado && !this.capaAbierta) this.mostrarPausa(); }
@@ -673,7 +695,7 @@ class BattleScene extends Scene {
       r.energia.agregar(energia); this.ganarXP(pts.xp * r.xpMult * NIVELES_AYUDA[this.ayuda].xp);
       const extras = pts.detalle.map(d => `${d.nombre} ×${d.mult.toFixed(1)}`).join(' · ');
       this.mensaje(`+${Math.round(energia)} ⚡ ${extras ? `<span class="text-sky-300">(${extras})</span>` : ''}`, 'emerald');
-      this.mundo.texto(this.mundo.base.cx, this.mundo.base.cy - 30, `+${Math.round(energia)}⚡`, '#fde047');
+      this.mundo.texto(this.mundo.base.cx, this.mundo.base.cy, `+${Math.round(energia)}⚡`, '#fde047');
       FX3D.en(this.$('expr'), 'acierto');
     } else {
       this.combo = 0;

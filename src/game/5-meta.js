@@ -52,7 +52,7 @@ const fusionAnim = (icon, oculto) => `<div class="relative flex h-[4.4rem] items
 /** ¿Se usan las vitrinas 3D del catálogo? (gráficos 3D activos y Three.js disponible) */
 const vitrina3D = () => Graficos.ui3d && !!Kit3D && Lienzos3D.autoprueba();
 /* ---------- Vista previa animada (keyframes en canvas) ---------- */
-class VistaPrevia extends Renderer {
+class VistaPrevia extends RendererLateral {
   constructor(cv, item){ super(cv); this.item = item; }
   dibujar(t){
     const c = this.ctx, s = this.cv.width / 120, {suelo} = MUNDO, it = this.item;

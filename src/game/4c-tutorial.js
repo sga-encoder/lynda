@@ -19,11 +19,11 @@ class TutorialJuego {
   get pasosTour(){
     const S = this.S, padre = n => S.$(n)?.parentElement;
     return [
-      [() => S.$('cv'), '👋 <b>¡Bienvenido!</b> Aquí llegan los alienígenas a atacar tu base 🏠. Tus soldados 🪖 los detienen… pero solo disparan si tienen <b>⚡ energía</b>.'],
+      [() => S.$('cv'), '👋 <b>¡Bienvenido!</b> Tu base 🏠 está en el centro y los alienígenas llegan desde todas las direcciones. Tus unidades salen a detenerlos… pero solo disparan si tienen <b>⚡ energía</b>. Arrastra el mapa (o usa los botones de abajo) para mirar alrededor.'],
       [() => padre('vida'), '❤️ La <b>vida de tu base</b>. Si llega a cero, pierdes la misión.'],
       [() => padre('energia'), '⚡ La <b>energía</b>: la ganas resolviendo el problema de abajo. Sin energía, tus soldados no disparan.'],
       [() => padre('ola'), '🌊 Cuánto falta de la <b>oleada</b>. Esta misión tiene 3; en la última llega el Comandante.'],
-      [() => S.$('tipos'), '🔫 Tus <b>tipos de soldado</b> y su nivel, y 🧠 tus <b>tácticos</b>. Cuando suben de nivel, al final de la oleada eliges mejoras.'],
+      [() => S.$('tipos'), '🪖 Tus <b>unidades</b> (terrestres, pilotos, ingenieros, médicos y bombarderos) y su nivel, y 🧠 tus <b>tácticos</b>. Cuando suben de nivel, al final de la oleada eliges mejoras.'],
       [() => S.$('expr'), '🧩 El <b>problema</b>: una fila de figuras y abajo la <b>🎯 meta</b>. Cada carta es una <b>regla</b> que cambia la fila. Aplícalas hasta que la fila quede igual a la meta.'],
       [() => S.$('mano'), '🃏 Tus <b>cartas</b> (reglas). Primero tocas el área (🔷 Figuras) y luego la carta. 🧲 Juntar iguales sirve en todas las áreas.'],
       [() => S.$('tabsj'), 'Abajo: <b>🃏 Propiedades</b> (tus cartas; tócala otra vez para volver atrás), <b>📚 Mazo</b> (cartas compuestas que armas fuera de la partida) y <b>🪄 Paso libre</b> (escribir tú el paso; aquí no se usa).'],

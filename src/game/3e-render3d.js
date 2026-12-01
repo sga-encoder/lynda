@@ -305,12 +305,18 @@ class Renderer3D {
     this.R.shadowMap.enabled = this.alta; this.R.shadowMap.type = T.PCFSoftShadowMap;
     this.scene = new T.Scene(); this.scene.fog = new T.Fog(0x1b1958, 600, 1500);
     this.cam = new T.PerspectiveCamera(32, 1.8, 1, 3000);
-    this.ox = MUNDO.W / 2;   // el centro del campo de batalla en x
+    this.ox = MUNDO.base.x; this.oz = MUNDO.base.y;   // la base está en el centro del mapa
+    this.camara = {x:MUNDO.base.x, y:MUNDO.base.y, zoom:1.4};
     this.entes = new Map(); this.luces = []; this.relampago = 0; this.tPrev = null; this.climaId = null; this.cieloCol = CIELO_3D.despejado.map(c => Kit3D.color(c).clone());
     this.armarEscena();
     this.resize();
   }
-  X(x){ return x - this.ox; } Y(y){ return MUNDO.suelo - y; }
+  X(x){ return x - this.ox; } Z(y){ return y - this.oz; }
+  /** Ancho del mapa que se ve (para mover la cámara con el dedo). */
+  get ancho(){ return 2 * (this.dist / this.camara.zoom) * Math.tan(this.cam.fov * Math.PI / 360) * this.cam.aspect * 0.8; }
+  /** Pasa de la pantalla (px CSS) al mapa, sobre el suelo (para tocar el mapa). */
+  aMundo(px, py){ const T = THREE, r = this.cv.getBoundingClientRect(), v = new T.Vector3((px / r.width) * 2 - 1, -(py / r.height) * 2 + 1, 0.5).unproject(this.cam).sub(this.cam.position).normalize(), k = -this.cam.position.y / v.y;
+    return {x:this.cam.position.x + v.x * k + this.ox, y:this.cam.position.z + v.z * k + this.oz}; }
   armarEscena(){
     const T = THREE, S = this.scene;
     // Cielo con degradado (cambia con el clima)
@@ -336,14 +342,17 @@ class Renderer3D {
     const anillo = new T.Mesh(new T.RingGeometry(140, 210, 64), new T.MeshBasicMaterial({color:0xf0abfc, transparent:true, opacity:0.35, side:T.DoubleSide, fog:false, depthWrite:false}));
     anillo.rotation.set(-1.2, 0.3, 0.4); planeta.add(anillo); this.planeta = planeta;
     // Montañas (tres capas) y suelo
-    S.add(cordillera(2600, 300, 190, -720, '#221d52', 5), cordillera(2200, 220, 120, -450, '#2a2550', 9), cordillera(1800, 140, 60, -250, '#2b2632', 13));
+    for (let i = 0; i < 4; i++){ const c = cordillera(2600, 260, 150, -560, ['#221d52', '#2a2550', '#26214a', '#2b2632'][i], 5 + i * 4); const g = new T.Group(); g.add(c); g.rotation.y = i * Math.PI / 2; S.add(g); }   // montañas alrededor del mapa
     this.texTierra = texturaSuelo(false); this.texNieve = texturaSuelo(true);
     this.sueloMat = new T.MeshStandardMaterial({map:this.texTierra, roughness:0.95, metalness:0});
-    const suelo = new T.Mesh(new T.PlaneGeometry(2400, 1400, 1, 1), this.sueloMat); suelo.rotation.x = -Math.PI / 2; suelo.position.z = -300; suelo.receiveShadow = true; S.add(suelo);
+    const suelo = new T.Mesh(new T.CircleGeometry(MUNDO.radio + 30, 64), this.sueloMat); suelo.rotation.x = -Math.PI / 2; suelo.receiveShadow = true; S.add(suelo);
+    const lejos = new T.Mesh(new T.PlaneGeometry(3000, 3000), new T.MeshStandardMaterial({color:0x1a1730, roughness:1})); lejos.rotation.x = -Math.PI / 2; lejos.position.y = -0.5; S.add(lejos);
+    const borde = new T.Mesh(new T.RingGeometry(MUNDO.radio + 20, MUNDO.radio + 26, 96), new T.MeshBasicMaterial({color:0x6366f1, transparent:true, opacity:0.35, side:T.DoubleSide})); borde.rotation.x = -Math.PI / 2; borde.position.y = 0.3; S.add(borde);
+    for (const r of [70, 140, 210]){ const a = new T.Mesh(new T.RingGeometry(r - 0.6, r + 0.6, 96), new T.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.06, side:T.DoubleSide})); a.rotation.x = -Math.PI / 2; a.position.y = 0.2; S.add(a); }
     // Rocas y cristales alienígenas (decorado)
     const rr = rngSemilla(21), {G, mat} = M3;
     for (let i = 0; i < 26; i++){
-      const z = -40 - rr() * 160, x = (rr() - 0.5) * 520, cristal = rr() < 0.35;
+      const ang = rr() * 6.283, d = 60 + rr() * (MUNDO.radio - 40), z = Math.sin(ang) * d, x = Math.cos(ang) * d, cristal = rr() < 0.35;
       const m = cristal ? new T.Mesh(G.cono(), mat(rr() < 0.5 ? '#22d3ee' : '#c084fc', {e:rr() < 0.5 ? '#0891b2' : '#7e22ce', ei:1.3, r:0.2}))
         : new T.Mesh(G.roca(), mat('#3f3a36', {r:1}));
       const s = cristal ? 3 + rr() * 6 : 4 + rr() * 10; m.scale.set(cristal ? s * 0.4 : s, cristal ? s * 1.6 : s * 0.6, cristal ? s * 0.4 : s);
@@ -353,12 +362,12 @@ class Renderer3D {
     this.hemi = new T.HemisphereLight(0x8b93e6, 0x1c1917, 0.85); S.add(this.hemi);
     S.add(new T.AmbientLight(0x404060, 0.35));
     const luz = new T.DirectionalLight(0xc7d2fe, 1.5); luz.position.set(-160, 300, 200); luz.target.position.set(0, 0, 0); S.add(luz, luz.target);
-    if (this.alta){ luz.castShadow = true; luz.shadow.mapSize.set(1024, 1024); Object.assign(luz.shadow.camera, {left:-230, right:230, top:140, bottom:-140, near:50, far:900}); luz.shadow.bias = -0.0015; luz.shadow.camera.updateProjectionMatrix(); }
+    if (this.alta){ luz.castShadow = true; luz.shadow.mapSize.set(1024, 1024); Object.assign(luz.shadow.camera, {left:-320, right:320, top:320, bottom:-320, near:50, far:1100}); luz.shadow.bias = -0.0015; luz.shadow.camera.updateProjectionMatrix(); }
     this.luzLuna = luz;
-    this.luzBase = new T.PointLight(0x38bdf8, 500, 120, 2); this.luzBase.position.set(this.X(MUNDO.base.x + MUNDO.base.w / 2), 30, 30); S.add(this.luzBase);
+    this.luzBase = new T.PointLight(0x38bdf8, 500, 120, 2); this.luzBase.position.set(0, 34, 0); S.add(this.luzBase);
     for (let i = 0; i < (this.alta ? 6 : 2); i++){ const L = new T.PointLight(0xffaa55, 0, 90, 2); L.vida = 0; S.add(L); this.luces.push(L); }
     // Base
-    this.base = base3D(); this.base.raiz.position.set(this.X(MUNDO.base.x), 0, 0); S.add(this.base.raiz);
+    this.base = base3D(); this.base.raiz.position.set(-MUNDO.base.w / 2, 0, 0); S.add(this.base.raiz);
     // Proyectiles, partículas, cintas y rocas enemigas
     const cap = this.capBalas = 500;
     this.balasIM = new T.InstancedMesh(new T.SphereGeometry(1, 10, 8), new T.MeshBasicMaterial({color:0xffffff, toneMapped:false}), cap);
@@ -369,7 +378,7 @@ class Renderer3D {
     this.textosG = new T.Group(); S.add(this.textosG); this.sprites = [];
     this.barras = new T.Group(); S.add(this.barras); this.barrasPool = [];
     // Clima: lluvia (segmentos) y nieve (puntos)
-    const nG = this.alta ? 700 : 350, gp = new Float32Array(nG * 6); this.gotas = Array.from({length:nG}, () => [(Math.random() - 0.5) * 520, Math.random() * 260, -120 + Math.random() * 260, 0.6 + Math.random() * 0.6]);
+    const nG = this.alta ? 700 : 350, gp = new Float32Array(nG * 6); this.gotas = Array.from({length:nG}, () => [(Math.random() - 0.5) * 520, Math.random() * 260, (Math.random() - 0.5) * 520, 0.6 + Math.random() * 0.6]);
     const gl = new T.BufferGeometry(); gl.setAttribute('position', new T.BufferAttribute(gp, 3).setUsage(T.DynamicDrawUsage));
     this.lluvia = new T.LineSegments(gl, new T.LineBasicMaterial({color:0x93c5fd, transparent:true, opacity:0.45, depthWrite:false})); this.lluvia.frustumCulled = false; S.add(this.lluvia);
     const np = new Float32Array(nG * 3), gn = new T.BufferGeometry(); gn.setAttribute('position', new T.BufferAttribute(np, 3).setUsage(T.DynamicDrawUsage));
@@ -381,8 +390,8 @@ class Renderer3D {
     const r = this.cv.getBoundingClientRect(), w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
     this.R.setPixelRatio(Graficos.dpr); this.R.setSize(w, h, false);
     this.cam.aspect = w / h;
-    const tf = Math.tan(this.cam.fov * Math.PI / 360), dH = 118 / tf, dW = 196 / (tf * this.cam.aspect);   // que quepan los 360 × 200 del mundo
-    this.dist = Math.max(dH, dW); this.cam.updateProjectionMatrix();
+    const tf = Math.tan(this.cam.fov * Math.PI / 360);
+    this.dist = Math.max(95 / tf, 125 / (tf * this.cam.aspect)); this.cam.updateProjectionMatrix();   // con zoom 1 se ve un buen trozo del mapa alrededor de la cámara
     this.brillos.escala(h * Graficos.dpr, this.cam.fov);
     this.esc = w / MUNDO.W;   // compatibilidad con el 2D
   }
@@ -417,9 +426,9 @@ class Renderer3D {
     this.brillos.end(); this.cintas.end();
     for (let i = this.nBarras; i < this.barrasPool.length; i++) this.barrasPool[i].fondo.visible = this.barrasPool[i].frente.visible = false;
     // Cámara: algo elevada, con leve vaivén y sacudida
-    const sh = m.shake > 0 ? m.shake : 0, yc = 82;
-    this.cam.position.set(Math.sin(t * 0.15) * 6 + (Math.random() - 0.5) * 7 * sh, yc + this.dist * 0.14 + (Math.random() - 0.5) * 4 * sh, this.dist);
-    this.cam.lookAt(0, yc - 4, 0);
+    const sh = m.shake > 0 ? m.shake : 0, C = this.camara, D = this.dist / C.zoom, cx = this.X(C.x), cz = this.Z(C.y);   // cámara desde arriba, inclinada (se mueve con botones y gestos)
+    this.cam.position.set(cx + (Math.random() - 0.5) * 7 * sh, D * 0.66 + (Math.random() - 0.5) * 4 * sh, cz + D * 0.75);
+    this.cam.lookAt(cx, 0, cz);
     this.R.render(this.scene, this.cam);
   }
   climaFx(m, t, dt){
@@ -443,7 +452,7 @@ class Renderer3D {
       this.nieve.geometry.attributes.position.needsUpdate = true; }
     const niebla = id === 'niebla';
     this.nubes.forEach((s, i) => { s.material.opacity += ((niebla ? 0.1 + (i % 3) * 0.03 : 0) - s.material.opacity) * k; s.visible = s.material.opacity > 0.01;   // bancos tenues, detrás y del lado enemigo
-      s.position.set(40 + i * 22 + Math.sin(t * 0.2 + i) * 15, 30 + (i % 3) * 25, -60 - (i % 4) * 35); });
+      s.position.set(Math.cos(i * 0.8) * 180 + Math.sin(t * 0.2 + i) * 15, 30 + (i % 3) * 25, Math.sin(i * 0.8) * 180); });
     this.viento = id === 'viento';
     this.tViento = t;
   }
@@ -453,127 +462,144 @@ class Renderer3D {
     B.vidaPrev = b.vida; B.dano = Math.max(0, B.dano - dt * 3);
     B.mats.forEach(x => { x.emissive.setRGB(B.dano * 0.9, B.dano * 0.12, B.dano * 0.1); });
     B.baliza.visible = Math.sin(t * 5) > 0; B.plato.rotation.y = t * 0.8;
-    const obj = m.enemigos.length ? m.enemigos.reduce((a, e) => e.x < a.x ? e : a) : null;
-    const ang = obj ? Math.atan2(this.Y(obj.cy) - 41, this.X(obj.x) - this.X(b.cx)) : 0.15;
-    B.torreta.rotation.z += (Math.max(-0.2, Math.min(1.3, ang)) - B.torreta.rotation.z) * Math.min(1, dt * 6);
+    B.torreta.rotation.z += (0.35 - B.torreta.rotation.z) * Math.min(1, dt * 6);
     B.escudo.material.opacity = 0.05 + 0.04 * Math.sin(t * 2) + B.dano * 0.2;
     this.luzBase.intensity = 450 + Math.sin(t * 3) * 80;
-    this.barra(this.X(b.cx), 62, 18, MUNDO.base.w, v, v > 0.35 ? '#22c55e' : '#ef4444');
+    this.barra(0, 62, 0, MUNDO.base.w, v, v > 0.35 ? '#22c55e' : '#ef4444');
     // Humo y fuego cuando la base está dañada
-    if (v < 0.5 && Math.random() < dt * 30) (this.humo ??= []).push({x:this.X(b.x + 10 + Math.random() * (MUNDO.base.w - 20)), y:28, z:5, t:1.6, v:v < 0.25});
+    if (v < 0.5 && Math.random() < dt * 30) (this.humo ??= []).push({x:(Math.random() - 0.5) * (MUNDO.base.w - 20), y:28, z:(Math.random() - 0.5) * 20, t:1.6, v:v < 0.25});
     this.humo = (this.humo ?? []).filter(h => (h.t -= dt) > 0);
   }
   dibujarSoldados(m, t, dt){
+    const {G, mat, pieza} = M3;
     for (const s of m.soldados){
-      const r = this.ente(s, () => { const x = soldado3D(s.tipo, s.perfil); x.z = ((s.i % 3) - 1) * 5; return x; });
-      const obj = m.enemigos.reduce((a, e) => !e.bajoTierra && (!a || e.x < a.x) ? e : a, null);
-      r.raiz.position.set(this.X(s.x), 0, r.z); r.raiz.scale.setScalar(ESCALA_3D);
+      const r = this.ente(s, () => { const x = soldado3D(s.tipo, s.perfil);
+        if (s.vuela){                                                    // el piloto va en su nave
+          const n = new THREE.Group(); x.raiz.add(n); x.nave = n;
+          pieza(G.cil(), mat('#94a3b8', {m:0.6, r:0.3}), [0, 0.6, 0], [8, 1.2, 8], null, n);
+          pieza(G.cono(), mat(s.perfil?.cuerpo ?? '#475569', {m:0.5, r:0.35}), [7, 0.6, 0], [2.2, 6, 2.2], [0, 0, -Math.PI / 2], n);
+          for (const z of [-6, 6]) pieza(G.caja(), mat('#334155', {m:0.5}), [-1, 0.6, z], [6, 0.6, 5], null, n);
+          pieza(G.cil(), mat('#38bdf8', {e:'#38bdf8', ei:2, liso:true}), [-6, 0.6, 0], [1.6, 1, 1.6], [0, 0, Math.PI / 2], n);
+        }
+        return x; });
+      r.raiz.position.set(this.X(s.x), s.h ?? 0, this.Z(s.y)); r.raiz.scale.setScalar(ESCALA_3D);
+      r.raiz.rotation.y = -(s.rumbo ?? 0);
       if (r.vidaPrev !== null && s.vida < r.vidaPrev - 0.01) r.dano = 1; r.vidaPrev = s.vida; r.dano = Math.max(0, r.dano - dt * 4);
-      const furia = s.furiaT > 0 ? 0.35 + 0.15 * Math.sin(t * 20) : 0;   // activa «Furia»: brilla naranja
+      const furia = s.furiaT > 0 ? 0.35 + 0.15 * Math.sin(t * 20) : 0;
       r.mats.forEach(x => x.emissive.setRGB(r.dano * 0.8 + furia, furia * 0.4, 0));
       r.escudo.visible = s.escudoT > 0; if (r.escudo.visible) r.escudo.rotation.y = t * 2;
-      if (furia) this.brillos.add(this.X(s.x), 10, r.z, '#f97316', 26, 0.35);
-      r.retroceso = Math.max(0, r.retroceso - dt * 9);
-      const ang = obj ? Math.max(-0.25, Math.min(1.1, Math.atan2(this.Y(obj.cy) - 9, this.X(obj.x) - this.X(s.x)))) : 0;
-      r.arma.g.rotation.z += (ang - r.arma.g.rotation.z) * Math.min(1, dt * 8);
+      const X = this.X(s.x), Z = this.Z(s.y), H = s.h ?? 0;
+      if (furia) this.brillos.add(X, H + 10, Z, '#f97316', 26, 0.35);
+      if (s.caido){ r.raiz.rotation.z = Math.PI / 2 * 0.9; r.raiz.position.y = 1.5; this.brillos.add(X, 6, Z, '#ef4444', 18, 0.4 + 0.3 * Math.sin(t * 6)); continue; }
+      r.raiz.rotation.z = s.vuela ? Math.sin(t * 2 + s.i) * 0.06 : 0;
+      r.retroceso = Math.max(0, (r.retroceso ?? 0) - dt * 9);
+      r.arma.g.rotation.z += (0 - r.arma.g.rotation.z) * Math.min(1, dt * 8);
       r.arma.g.position.x = 2.1 - r.retroceso * 1.4;
-      r.torso.scale.y = 1 + Math.sin(t * 2.4 + s.i) * 0.025; r.cabeza.position.y = 12.5 + Math.sin(t * 2.4 + s.i) * 0.12;
-      r.raiz.rotation.y = Math.sin(t * 0.7 + s.i) * 0.08;
-      if (s.vida < s.vidaMax) this.barra(this.X(s.x), 25, r.z + 4, 10, s.vida / s.vidaMax, '#4ade80');
+      const paso = s.mueve && !s.vuela ? Math.sin(t * 12 + s.i) * 0.5 : 0;
+      r.torso.scale.y = 1 + Math.sin(t * 2.4 + s.i) * 0.025; r.cabeza.position.y = 12.5 + Math.sin(t * 2.4 + s.i) * 0.12 + Math.abs(paso) * 0.4;
+      if (s.vuela) this.brillos.add(X - Math.cos(s.rumbo ?? 0) * 8, H + 1, Z - Math.sin(s.rumbo ?? 0) * 8, '#38bdf8', 10, 0.8);
+      if (s.vida < s.vidaMax) this.barra(X, H + 25, Z, 10, s.vida / s.vidaMax, '#4ade80');
+    }
+    for (const d of m.drones ?? []){                                     // drones del médico
+      const X = this.X(d.x), Z = this.Z(d.y), c = d.tipo === 'cupula' ? '#93c5fd' : d.tipo === 'cura' ? '#86efac' : '#a5f3fc';
+      this.brillos.add(X, d.h, Z, c, 9, 1); this.brillos.add(X, d.h, Z, '#ffffff', 3, 1);
+      if (d.tipo === 'cupula' && d.objetivo){ const ox = this.X(d.objetivo.x), oz = this.Z(d.objetivo.y);
+        for (let i = 0; i < 16; i++){ const a1 = i / 16 * Math.PI, a2 = (i + 1) / 16 * Math.PI; this.cintas.seg3(ox + Math.cos(a1) * 11, Math.sin(a1) * 11, oz, ox + Math.cos(a2) * 11, Math.sin(a2) * 11, oz, 1, c, 0.7); }
+        this.brillos.add(ox, 5, oz, c, 30, 0.25); }
+      if (d.tipo === 'cura') for (let i = 0; i < 24; i++){ const a1 = i / 24 * 6.283 + t, a2 = a1 + 0.26; this.cintas.seg3(X + Math.cos(a1) * 32, 1, Z + Math.sin(a1) * 32, X + Math.cos(a2) * 32, 1, Z + Math.sin(a2) * 32, 0.8, c, 0.5); }
     }
   }
   dibujarEnemigos(m, t, dt){
     for (const e of m.enemigos){
-      const r = this.ente(e, () => { const x = enemigo3D(e); x.z = e.vuela ? -8 + Math.random() * 10 : -5 + Math.random() * 10; return x; });
-      const esc = e.escala ?? 1;
-      r.raiz.position.set(this.X(e.x), e.vuela ? this.Y(e.y) : this.Y(e.y), r.z);
+      const r = this.ente(e, () => enemigo3D(e)), esc = e.escala ?? 1, X = this.X(e.x), Z = this.Z(e.y), H = e.bajoTierra ? -6 : e.h ?? 0;
+      r.raiz.position.set(X, H, Z);
       r.raiz.scale.setScalar(esc * ESCALA_3D);
-      r.raiz.rotation.y = Math.PI;   // miran hacia la base
+      r.raiz.rotation.y = -(e.rumbo ?? Math.atan2(MUNDO.base.y - e.y, MUNDO.base.x - e.x)) + Math.PI;   // miran hacia donde van
       const frio = e.congelado > 0; if (r.frio !== frio){ r.frio = frio; r.mats.forEach(x => x.color.copy(frio ? Kit3D.color('#7dd3fc') : x.userData.c)); }
       if (r.vidaPrev !== undefined && e.vida < r.vidaPrev - 0.01) r.dano = 1; r.vidaPrev = e.vida; r.dano = Math.max(0, (r.dano ?? 0) - dt * 5);
-      const d = r.dano * 0.9; r.mats.forEach(x => x.emissive && x.emissive.copy(x.userData.e).add({r:d + (frio ? 0.05 : 0), g:d + (frio ? 0.25 : 0), b:d + (frio ? 0.4 : 0)}));   // destello blanco al recibir daño
+      const d = r.dano * 0.9; r.mats.forEach(x => x.emissive && x.emissive.copy(x.userData.e).add({r:d + (frio ? 0.05 : 0), g:d + (frio ? 0.25 : 0), b:d + (frio ? 0.4 : 0)}));
       r.anim?.(e, t, dt);
-      if (e.vida < e.vidaMax && !e.jefe){ const alto = (e.vuela ? 12 : 22) * esc * ESCALA_3D; this.barra(this.X(e.x), this.Y(e.vuela ? e.y : e.y) + alto, r.z + 6, 14, e.vida / e.vidaMax, '#f87171'); }
-      if (e.jefe) this.brillos.add(this.X(e.x), this.Y(e.cy), r.z, e.color ?? COLOR_ENEMIGO[r.forma] ?? '#f0abfc', 60 * esc, 0.12 + Math.sin(t * 3) * 0.05);   // aura de jefe
+      if (e.estado === 'cae') this.brillos.add(X, H + 12, Z, '#e5e7eb', 14, 0.35);
+      if (e.vida < e.vidaMax){ const alto = (e.vuela ? 14 : 24) * esc * ESCALA_3D; this.barra(X, H + alto, Z, e.jefe ? 30 : 14, e.vida / e.vidaMax, '#f87171'); }
+      if (e.jefe) this.brillos.add(X, H + 10 * esc, Z, e.color ?? COLOR_ENEMIGO[r.forma] ?? '#f0abfc', 60 * esc, 0.12 + Math.sin(t * 3) * 0.05);
     }
   }
   /* ---- Eventos del mundo: fogonazos y luces ---- */
   eventos(m, dt){
     for (const ev of m.eventos ?? []){
+      const X = this.X(ev.x), Z = this.Z(ev.y), H = ev.h ?? 6;
       if (ev.tipo === 'disparo'){
-        const s = m.soldados.find(s => Math.abs(s.x + 4 - ev.x) < 3); const r = s && this.entes.get(s);
-        if (r){ r.retroceso = 1; r.fogonazo = 0.07; }
-        (this.fogonazos ??= []).push({x:this.X(ev.x), y:this.Y(ev.y), z:r?.z ?? 0, t:0.07, c:ev.color});
-        if (this.alta) this.luz(this.X(ev.x), this.Y(ev.y), r?.z ?? 0, ev.color, 220, 0.06);
+        const r = ev.por && this.entes.get(ev.por); if (r){ r.retroceso = 1; r.fogonazo = 0.07; }
+        (this.fogonazos ??= []).push({x:X, y:H, z:Z, t:0.07, c:ev.color});
+        if (this.alta) this.luz(X, H, Z, ev.color, 220, 0.06);
       } else if (ev.tipo === 'boom'){
-        this.luz(this.X(ev.x), this.Y(ev.y), 4, ev.color, 700 + ev.n * 45, 0.35);
-        (this.ondas ??= []).push({x:this.X(ev.x), y:this.Y(ev.y), t:0.35, t0:0.35, c:ev.color, r:6 + ev.n * 0.9});
+        this.luz(X, H, Z, ev.color, 700 + ev.n * 45, 0.35);
+        (this.ondas ??= []).push({x:X, y:Math.max(1, H), z:Z, t:0.35, t0:0.35, c:ev.color, r:6 + ev.n * 0.9});
       }
     }
     if (m.eventos) m.eventos.length = 0;
     this.fogonazos = (this.fogonazos ?? []).filter(f => (f.t -= dt) > 0);
-    for (const f of this.fogonazos) this.brillos.add(f.x + 3, f.y, f.z + 2, f.c, 10, 1);
+    for (const f of this.fogonazos) this.brillos.add(f.x, f.y, f.z, f.c, 10, 1);
     this.ondas = (this.ondas ?? []).filter(o => (o.t -= dt) > 0);
-    for (const o of this.ondas){ const u = 1 - o.t / o.t0, R = o.r * (0.3 + u * 1.4); this.brillos.add(o.x, o.y, 2, o.c, R * 3.2, (1 - u) * 0.9);
-      for (let i = 0; i < 20; i++){ const a1 = i / 20 * 6.283, a2 = (i + 1) / 20 * 6.283; this.cintas.seg(o.x + Math.cos(a1) * R, o.y + Math.sin(a1) * R * 0.8, o.x + Math.cos(a2) * R, o.y + Math.sin(a2) * R * 0.8, 2.4 * (1 - u) + 0.4, o.c, 1 - u, 3); } }
+    for (const o of this.ondas){ const u = 1 - o.t / o.t0, R = o.r * (0.3 + u * 1.4); this.brillos.add(o.x, o.y, o.z, o.c, R * 3.2, (1 - u) * 0.9);
+      for (let i = 0; i < 20; i++){ const a1 = i / 20 * 6.283, a2 = (i + 1) / 20 * 6.283; this.cintas.seg3(o.x + Math.cos(a1) * R, o.y, o.z + Math.sin(a1) * R, o.x + Math.cos(a2) * R, o.y, o.z + Math.sin(a2) * R, 2.4 * (1 - u) + 0.4, o.c, 1 - u); } }
     for (const h of this.humo ?? []) h.v ? this.brillos.add(h.x + Math.sin(h.t * 6) * 2, h.y + (1.6 - h.t) * 14, h.z, h.t > 1 ? '#fb923c' : '#78716c', 10 + (1.6 - h.t) * 8, h.t * 0.35)
       : this.brillos.add(h.x, h.y + (1.6 - h.t) * 16, h.z, '#57534e', 12 + (1.6 - h.t) * 10, h.t * 0.25);
   }
   luz(x, y, z, c, intensidad, vida){
     const L = this.luces.reduce((a, l) => l.vida < a.vida ? l : a, this.luces[0]); if (!L) return;
-    L.position.set(x, y + 4, z + 8); L.color.copy(Kit3D.color(c)); L.max = intensidad; L.vida = vida; L.vida0 = vida;
+    L.position.set(x, y + 4, z); L.color.copy(Kit3D.color(c)); L.max = intensidad; L.vida = vida; L.vida0 = vida;
   }
   lucesFx(dt){ for (const L of this.luces){ L.vida = Math.max(0, L.vida - dt); L.intensity = L.vida > 0 ? L.max * (L.vida / L.vida0) : 0; } }
-  /* ---- Proyectiles con forma de su arma, brillo y estela ---- */
+  /* ---- Proyectiles: cada potenciador pinta una parte del disparo con su color ----
+     núcleo = 💥 daño · estela = ⏩ cadencia · halo = 📏 alcance · anillo = 🌀 área · punta = 🔩 perforación · chispas = 🎯 crítico */
   proyectiles(m, t){
-    const T = THREE, IM = this.balasIM, M = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(), Z = new T.Vector3(0, 0, 1);
+    const T = THREE, IM = this.balasIM, M = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(), D = new T.Vector3(), X1 = new T.Vector3(1, 0, 0);
     let n = 0;
-    const bola = (x, y, z, sx, sy, ang, c) => { if (n >= this.capBalas) return; Q.setFromAxisAngle(Z, ang); P.set(x, y, z); S.set(sx, sy, sy); M.compose(P, Q, S); IM.setMatrixAt(n, M); IM.setColorAt(n++, c); };
+    const bola = (x, y, z, largo, ancho, dir, c) => { if (n >= this.capBalas) return; if (dir) Q.setFromUnitVectors(X1, dir); else Q.identity(); P.set(x, y, z); S.set(largo, ancho, ancho); M.compose(P, Q, S); IM.setMatrixAt(n, M); IM.setColorAt(n++, c); };
     for (const b of m.balas){
-      const f = b.fx, forma = f?.forma ?? 'bala', x = this.X(b.x), y = this.Y(b.y), c = Kit3D.color(b.color ?? '#fde047'), r = (b.r ?? 1.3) * 1.15;
-      const ang = Math.atan2(-(b.ty - b.y), b.tx - b.x);
-      if (b.hist && b.hist.length > 2){ for (let i = 2; i < b.hist.length; i += 2){ const a = i / b.hist.length; this.cintas.seg(this.X(b.hist[i - 2]), this.Y(b.hist[i - 1]), this.X(b.hist[i]), this.Y(b.hist[i + 1]), r * 1.6, c, a * 0.5, 0, (i + 2) / b.hist.length * 0.5); }
-        this.cintas.seg(this.X(b.hist.at(-2)), this.Y(b.hist.at(-1)), x, y, r * 1.6, c, 0.5, 0); }
-      if (forma === 'orbe'){ bola(x, y, 0, r * 1.4, r * 1.4, 0, c); this.brillos.add(x, y, 0.5, c, r * 11, 0.9); }
-      else if (forma === 'rayo'){ bola(x, y, 0, r * 4, r * 0.6, ang, c); this.cintas.seg(x - Math.cos(ang) * 9, y - Math.sin(ang) * 9, x, y, r * 1.6, c, 0.9, 0, 0.2); this.brillos.add(x, y, 0.5, c, r * 6, 0.8); }
-      else if (forma === 'perdigon'){ for (let k = -1; k <= 1; k++) bola(x - 1, y + k * 2.2, k, r * 0.8, r * 0.8, 0, c); this.brillos.add(x, y, 0.5, c, r * 7, 0.6); }
-      else if (forma === 'onda'){ for (let i = 0; i < 8; i++){ const a1 = ang - 1.1 + i * 0.275, a2 = a1 + 0.275, R = r * 2.6; this.cintas.seg(x + Math.cos(a1) * R, y + Math.sin(a1) * R, x + Math.cos(a2) * R, y + Math.sin(a2) * R, 1.6, c, 0.95, 0); } this.brillos.add(x, y, 0, c, r * 7, 0.5); }
-      else if (forma === 'granada'){ bola(x, y, 0, r * 1.5, r * 1.5, t * 8, Kit3D.color('#3f6212')); this.brillos.add(x + 1, y + r * 1.4, 1, '#fde047', 4 + Math.random() * 3, 1); }
-      else { bola(x, y, 0, r * 2.4, r * 0.9, ang, c); this.brillos.add(x, y, 0.5, c, r * 7, 0.85); }
-      if (f?.perfora) this.cintas.seg(x - Math.cos(ang) * 7, y - Math.sin(ang) * 7, x + Math.cos(ang) * 2, y + Math.sin(ang) * 2, 1, '#67e8f9', 0.9, 0.5);
-      if (f?.chispas && Math.sin(t * 40 + b.x) > 0.3) this.brillos.add(x + (Math.random() - 0.5) * 5, y + (Math.random() - 0.5) * 5, 1, '#fef08a', 3, 1);
-      if (f?.anillo) for (let i = 0; i < 12; i++){ const a1 = i / 12 * 6.283 + t * 6, a2 = a1 + 0.52, R = r + 2 + f.anillo; this.cintas.seg(x + Math.cos(a1) * R, y + Math.sin(a1) * R, x + Math.cos(a2) * R, y + Math.sin(a2) * R, 0.8, c, 0.6, 0); }
+      const f = b.fx, pa = f?.partes ?? {}, forma = f?.forma ?? 'bala', x = this.X(b.x), y = b.h ?? 6, z = this.Z(b.y), base = b.color ?? '#fde047', c = Kit3D.color(pa.nucleo ?? base), r = (b.r ?? 1.3) * 1.15;
+      D.set(this.X(b.tx) - x, (b.th ?? y) - y, this.Z(b.ty) - z); if (D.lengthSq() < 0.001) D.set(1, 0, 0); D.normalize();
+      if (b.hist && b.hist.length > 3){ const ce = pa.estela ?? base;
+        for (let i = 3; i < b.hist.length; i += 3){ const a = i / b.hist.length; this.cintas.seg3(this.X(b.hist[i - 3]), b.hist[i - 1], this.Z(b.hist[i - 2]), this.X(b.hist[i]), b.hist[i + 2], this.Z(b.hist[i + 1]), r * (pa.estela ? 2.2 : 1.6), ce, a * 0.55, (i + 3) / b.hist.length * 0.55); }
+        this.cintas.seg3(this.X(b.hist.at(-3)), b.hist.at(-1), this.Z(b.hist.at(-2)), x, y, z, r * 1.6, ce, 0.55); }
+      if (forma === 'orbe'){ bola(x, y, z, r * 1.4, r * 1.4, null, c); this.brillos.add(x, y, z, c, r * 11, 0.9); }
+      else if (forma === 'perdigon'){ for (let k = -1; k <= 1; k++) bola(x, y + k * 1.6, z, r * 0.8, r * 0.8, null, c); this.brillos.add(x, y, z, c, r * 7, 0.6); }
+      else if (forma === 'granada'){ bola(x, y, z, r * 1.5, r * 1.5, null, Kit3D.color(pa.nucleo ?? '#3f6212')); this.brillos.add(x, y + r * 1.4, z, '#fde047', 4 + Math.random() * 3, 1); }
+      else { bola(x, y, z, r * 2.4, r * 0.9, D, c); this.brillos.add(x, y, z, c, r * 7, 0.85); }
+      if (pa.halo) this.brillos.add(x, y, z, pa.halo, r * 16, 0.45);
+      if (pa.punta || f?.perfora) this.cintas.seg3(x, y, z, x + D.x * 6, y + D.y * 6, z + D.z * 6, 1.1, pa.punta ?? '#67e8f9', 0.95);
+      if ((pa.chispas || f?.chispas) && Math.sin(t * 40 + b.x) > 0.2) this.brillos.add(x + (Math.random() - 0.5) * 5, y + (Math.random() - 0.5) * 5, z + (Math.random() - 0.5) * 5, pa.chispas ?? '#fef08a', 3.5, 1);
+      if (pa.anillo || f?.anillo) for (let i = 0; i < 12; i++){ const a1 = i / 12 * 6.283 + t * 6, a2 = a1 + 0.52, R = r + 2 + (f.anillo ?? 1); this.cintas.seg3(x + Math.cos(a1) * R, y + Math.sin(a1) * R * 0.5, z + Math.sin(a1) * R, x + Math.cos(a2) * R, y + Math.sin(a2) * R * 0.5, z + Math.sin(a2) * R, 0.9, pa.anillo ?? c, 0.7); }
     }
     let nr = 0; const R4 = new T.Matrix4(), E = new T.Euler();
     for (const b of m.balasEnemigas){
-      const x = this.X(b.x), y = this.Y(b.y), roca = b.color === '#a8a29e' || (b.r ?? 0) >= 3 && b.parabola;
-      if (roca && nr < 80){ E.set(t * 3 + b.x, t * 2, 0); Q.setFromEuler(E); P.set(x, y, 0); const s = (b.r ?? 3) * 1.1; S.set(s, s, s); R4.compose(P, Q, S); this.rocasIM.setMatrixAt(nr++, R4); this.brillos.add(x, y, -1, '#f97316', s * 3, 0.25); }
-      else { const c = Kit3D.color(b.color ?? '#f97316'); bola(x, y, 0, (b.r ?? 2) * 1.1, (b.r ?? 2) * 1.1, 0, c); this.brillos.add(x, y, 0.5, c, (b.r ?? 2) * 7, 0.9); }
+      const x = this.X(b.x), y = b.h ?? 6, z = this.Z(b.y), roca = b.color === '#a8a29e' || (b.r ?? 0) >= 3 && b.parabola;
+      if (roca && nr < 80){ E.set(t * 3 + b.x, t * 2, 0); Q.setFromEuler(E); P.set(x, y, z); const s = (b.r ?? 3) * 1.1; S.set(s, s, s); R4.compose(P, Q, S); this.rocasIM.setMatrixAt(nr++, R4); this.brillos.add(x, y, z, '#f97316', s * 3, 0.25); }
+      else { const c = Kit3D.color(b.color ?? '#f97316'); bola(x, y, z, (b.r ?? 2) * 1.1, (b.r ?? 2) * 1.1, null, c); this.brillos.add(x, y, z, c, (b.r ?? 2) * 7, 0.9); }
     }
     IM.count = n; IM.instanceMatrix.needsUpdate = true; if (IM.instanceColor) IM.instanceColor.needsUpdate = true; IM.visible = n > 0;
     this.rocasIM.count = nr; this.rocasIM.instanceMatrix.needsUpdate = true; this.rocasIM.visible = nr > 0;
-    // Rayos y relámpagos
     for (const r of m.rayos){
       const a = Math.min(1, r.t * 8), relampago = r.color === '#fef9c3';
       for (let i = 1; i < r.puntos.length; i++){
-        const p0 = r.puntos[i - 1], p1 = r.puntos[i], x0 = this.X(p0.x), y0 = this.Y(p0.y), x1 = this.X(p1.x), y1 = this.Y(p1.y);
-        this.cintas.zigzag(x0, relampago ? 230 : y0, x1, y1, relampago ? 3.4 : 2.4, r.color, a, 1, relampago ? 9 : 5, relampago ? 9 : 3);
-        this.cintas.seg(x0, relampago ? 230 : y0, x1, y1, relampago ? 14 : 7, r.color, a * 0.25, 0.5);
-        this.brillos.add(x1, y1, 1, r.color, relampago ? 40 : 14, a);
+        const p0 = r.puntos[i - 1], p1 = r.puntos[i], x0 = this.X(p0.x), y0 = p0.h ?? 6, z0 = this.Z(p0.y), x1 = this.X(p1.x), y1 = p1.h ?? 6, z1 = this.Z(p1.y);
+        this.cintas.zigzag3(x0, y0, z0, x1, y1, z1, relampago ? 3.4 : 2, r.color, a, relampago ? 9 : 4, relampago ? 9 : 2.5);
+        this.brillos.add(x1, y1, z1, r.color, relampago ? 40 : 14, a);
       }
     }
   }
   particulas(m){
-    for (const p of m.particulas) this.brillos.add(this.X(p.x), this.Y(p.y), (p.x * 7.3 % 6) - 3, p.color, (p.r ?? 1.5) * 3.4, Math.max(0, Math.min(1, p.t * 1.6)));
-    if (this.viento) for (let i = 0; i < 22; i++){ const g = this.gotas[i], x = 260 - ((g[0] + 260 + this.tViento * 170 * g[3]) % 560), y = 20 + (g[1] % 150); this.cintas.seg(x, y, x + 22, y, 0.6, '#e2e8f0', 0.35, g[2] * 0.3); }
+    for (const p of m.particulas) this.brillos.add(this.X(p.x), p.h ?? 2, this.Z(p.y), p.color, (p.r ?? 1.5) * 3.4, Math.max(0, Math.min(1, p.t * 1.6)));
+    if (this.viento) for (let i = 0; i < 22; i++){ const g = this.gotas[i], x = 260 - ((g[0] + 260 + this.tViento * 170 * g[3]) % 560), y = 20 + (g[1] % 80); this.cintas.seg3(x, y, g[2], x + 22, y, g[2], 0.6, '#e2e8f0', 0.35); }
   }
   dibujarTextos(m){
     const vivos = m.textos;
     while (this.sprites.length < vivos.length){ const s = new THREE.Sprite(); s.renderOrder = 30; this.textosG.add(s); this.sprites.push(s); }
     this.sprites.forEach((s, i) => {
       const x = vivos[i]; s.visible = !!x; if (!x) return;
-      const e = Kit3D.texto(x.txt, x.color); s.material = e.mat; s.material.opacity = Math.min(1, x.t * 2);
-      s.position.set(this.X(x.x), this.Y(x.y), 25); const h = 10; s.scale.set(h * e.aspect, h, 1);
+      const e = Kit3D.texto(x.txt, x.color); s.material = e.mat; s.material.opacity = Math.min(1, x.t * 2); s.material.depthTest = false;
+      s.position.set(this.X(x.x), (x.h ?? 18) + x.sube + 8, this.Z(x.y)); const h = 10; s.scale.set(h * e.aspect, h, 1);
     });
   }
   dispose(){

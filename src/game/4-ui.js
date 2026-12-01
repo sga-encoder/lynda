@@ -39,6 +39,18 @@ function iconoPotHTML({armaId, armaIcon, simbolo, color = '#71717a', nivel = 0, 
     <span style="font-size:${t * 0.45}px;filter:drop-shadow(0 2px 2px #000a)">${armaIcon ?? simbolo}</span>
     ${armaIcon && simbolo ? `<span class="absolute -bottom-1 -right-1 flex items-center justify-center rounded-full ring-2 ring-zinc-950" style="width:${t * 0.46}px;height:${t * 0.46}px;font-size:${t * 0.27}px;background:${fusion ? 'linear-gradient(135deg,#d946ef,#f59e0b)' : color}">${simbolo}</span>` : ''}</span>`;
 }
+/** Estadísticas de un táctico: ahora → con la opción elegida (nuevo, mejora o fusión). */
+function statsTacHTML(o){
+  if (!o) return '';
+  if (!o.despues) return `<p class="rounded-xl border border-zinc-800 bg-zinc-900/80 p-2 text-center text-sm text-zinc-300">${o.icon} ${o.nombre}: ${o.desc}</p>`;
+  const lab = k => (typeof ETIQUETA_STAT !== 'undefined' && ETIQUETA_STAT[k]) || ({xp:'Experiencia ×', reduccionSold:'Daño recibido −', critico:'Daño doble', congelaProb:'Congelar', ahorro:'Costo ×', energiaBaja:'⚡ por baja', torreta:'Torreta (daño)'})[k] || k;
+  const fmt = (k, v) => v == null ? '—' : typeof v === 'number' ? (['critico', 'congelaProb', 'reduccionSold', 'perforacion'].includes(k) && v <= 1 ? `${Math.round(v * 100)} %` : +v.toFixed(2)) : v;
+  const claves = [...new Set([...Object.keys(o.antes ?? {}), ...Object.keys(o.despues)])];
+  return `<div class="mb-1 flex items-center justify-between text-[11px] text-zinc-400"><span>${o.icon} <b class="text-zinc-200">${o.nombre}</b></span><span>Ahora → Con la mejora</span></div>
+    <div class="grid grid-cols-3 gap-1.5">${claves.map(k => { const a = o.antes?.[k], d = o.despues[k], cambia = a !== d;
+      return `<div class="rounded-xl border ${cambia ? 'border-emerald-400/70 bg-emerald-400/10' : 'border-zinc-800 bg-zinc-900/80'} px-2 py-1"><div class="text-[10px] text-zinc-400">${lab(k)}</div>
+        <b class="text-sm">${fmt(k, a)}</b>${cambia ? ` <b class="text-xs text-emerald-300">→ ${fmt(k, d)}</b>` : ''}</div>`; }).join('')}</div>`;
+}
 /** Estadísticas del arma con lo que ya tiene (antes) y con la opción elegida (después). */
 function statsArmaHTML(armaId, antes, despues){
   const A = Object.values(ARMAS_TROPA).flat().find(a => a[0] === armaId); if (!A) return '';
@@ -763,8 +775,15 @@ class BattleScene extends Scene {
       const estado0 = {potenciadores:{...(r.potenciadores ?? {})}, fusionesArma:[...(r.fusionesArma ?? [])], supers:[...(r.supers ?? [])]};
       let visor = null, raf = 0;
       const parar = () => { cancelAnimationFrame(raf); visor?.dispose?.(); visor = null; };
-      const mostrar = est => {
+      const mostrar = (est, op = null) => {
         const cv = this.$('capa').querySelector('[data-vsold]'); if (!cv) return; parar();
+        if (paso.tactico){                                             // táctico: su modelo 3D y cómo cambian sus estadísticas
+          const o = op ?? ops[0], it = o?.vistaTac; this.$('capa').querySelector('[data-stats]').innerHTML = statsTacHTML(o);
+          if (!it){ cv.classList.add('hidden'); return; } cv.classList.remove('hidden');
+          try { visor = vitrina3D() ? new Vitrina3D(cv, it, true) : null; } catch { visor = null; }
+          if (!visor){ cv.classList.add('hidden'); return; }
+          const t0 = performance.now(), anim = now => { visor?.dibujar((now - t0) / 1000); raf = requestAnimationFrame(anim); }; raf = requestAnimationFrame(anim); return;
+        }
         const it = {kind:'potarma', tipo:paso.tipo, arma, pot:'run', run:est};
         try { visor = vitrina3D() ? new Vitrina3D(cv, it, true) : new VistaPrevia(cv, it); } catch { visor = new VistaPrevia(cv, it); }
         const t0 = performance.now(), anim = now => { visor?.dibujar((now - t0) / 1000); raf = requestAnimationFrame(anim); }; raf = requestAnimationFrame(anim);
@@ -774,7 +793,7 @@ class BattleScene extends Scene {
         <h2 class="text-center text-2xl font-black">🌊 Fin de la oleada ${r.oleada}</h2>
         <p class="text-center text-xs text-zinc-400">Elección ${i + 1} de ${cola.length}</p>
         <h3 class="mt-3 text-center text-lg font-bold">${titulo}</h3><p class="text-center text-sm text-zinc-400">${sub}</p>
-        ${arma ? `<canvas data-vsold class="mt-3 block aspect-[120/62] w-full rounded-3xl bg-gradient-to-b from-[#0b1023] to-[#312e81]"></canvas><div data-stats class="mt-2"></div>` : ''}
+        ${arma || paso.tactico ? `<canvas data-vsold class="mt-3 block aspect-[120/62] w-full rounded-3xl bg-gradient-to-b from-[#0b1023] to-[#312e81]"></canvas><div data-stats class="mt-2"></div>` : ''}
         <div class="mt-4 grid grid-cols-3 items-stretch gap-2">${ops.map((o, k) => `<button data-op="${k}" style="--c:${o.color ?? '#71717a'}" class="relative flex min-w-0 flex-col rounded-3xl border-2 bg-zinc-900 p-1.5 text-center touch-manipulation transition-transform active:scale-95 ${sel === k ? 'border-emerald-400 bg-emerald-400/10 -translate-y-1' : o.borde ?? 'border-zinc-700'}" data-borde="${o.borde ?? 'border-zinc-700'}">
             ${o.cinta ? `<span class="absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full ${o.cintaColor ?? 'bg-amber-400'} px-2 text-[9px] font-black text-zinc-950">${o.cinta}</span>` : ''}
             ${o.sugerido && this.ayuda ? '<span class="absolute -bottom-2.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-sky-400 px-2 text-[9px] font-black text-zinc-950">⭐ SUGERIDO</span>' : ''}
@@ -785,13 +804,14 @@ class BattleScene extends Scene {
         <button data-a="ok" class="${UI.btnP} mt-6" ${sel >= 0 ? '' : 'disabled'}>${i + 1 < cola.length ? 'Siguiente ▸' : 'Continuar'}</button>`,
       e => {
         const k = e.target.closest('[data-op]')?.dataset.op;
-        if (k != null){ sel = +k; if (arma) mostrar(ops[sel].prueba ? ops[sel].prueba(estado0) : estado0);
+        if (k != null){ sel = +k; if (arma) mostrar(ops[sel].prueba ? ops[sel].prueba(estado0) : estado0); if (paso.tactico) mostrar(null, ops[sel]);
           this.$('capa').querySelectorAll('[data-op]').forEach(b => { const on = +b.dataset.op === sel; b.classList.toggle('border-emerald-400', on); b.classList.toggle('bg-emerald-400/10', on); b.classList.toggle('-translate-y-1', on);
             b.dataset.borde.split(' ').forEach(c => b.classList.toggle(c, !on)); });
           this.$('capa').querySelector('[data-a="ok"]').disabled = false; return; }
         if (e.target.closest('[data-a="ok"]') && sel >= 0){ parar(); ops[sel].aplicar(); siguiente(i + 1); }
       });
       if (arma) mostrar(sel >= 0 && ops[sel].prueba ? ops[sel].prueba(estado0) : estado0);
+      if (paso.tactico) mostrar(null, ops[Math.max(0, sel)]);
     };
     siguiente(0);
   }
@@ -838,7 +858,10 @@ class BattleScene extends Scene {
         [BONUS_DEFS[op.id].icon, `${BONUS_DEFS[op.id].name} (nuevo)`, BONUS_DEFS[op.id].desc];
       const tid = op.accion === 'nuevo' ? op.id : op.accion === 'mejorar' ? op.bonus.id : null, fus = tid ? fusionDe(tid) : [], nv = op.accion === 'mejorar' ? op.bonus.nivel + 1 : 1;
       const extra = fus.length ? ` · ⚗️ En nivel 3 abre fusión con ${[...new Set(fus.map(f => f.armaIcon))].join(' ')}` : '';
-      return {icon, nombre:nombre.replace(/ → Nv \d+$/, ''), desc:desc + extra, tactico:tid, nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, color:tid ? COLOR_TAC[tid] ?? '#38bdf8' : '#38bdf8', iconoUnico:iconoPotHTML({simbolo:icon, color:(tid && COLOR_TAC[tid]) || '#38bdf8', nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, fusion:op.accion === 'fusionar', grande:true}), sugerido:k === mejor, cinta: op.accion === 'fusionar' ? 'FUSIÓN' : fus.length && nv >= 3 ? '⚗️ ABRE FUSIÓN' : null, cintaColor:op.accion === 'fusionar' ? 'bg-amber-400' : 'bg-fuchsia-400', aplicar:() => {
+      const N = id => BONUS_DEFS[id]?.niveles ?? [], antes = op.accion === 'mejorar' ? N(tid)[op.bonus.nivel - 1] : null,
+        despues = op.accion === 'mejorar' ? N(tid)[op.bonus.nivel] : op.accion === 'nuevo' ? N(tid)[0] : op.accion === 'fusionar' ? N(op.receta.resultado)[3] : null;
+      const idVista = op.accion === 'fusionar' ? op.receta.resultado : tid;
+      return {icon, nombre:nombre.replace(/ → Nv \d+$/, ''), desc:desc + extra, tactico:tid, antes, despues, vistaTac:idVista ? {kind:'pot', id:idVista, x:{nombre:BONUS_DEFS[idVista].name, icon:BONUS_DEFS[idVista].icon, desc:BONUS_DEFS[idVista].desc}, d:{icon:BONUS_DEFS[idVista].icon}} : null, nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, color:tid ? COLOR_TAC[tid] ?? '#38bdf8' : '#38bdf8', iconoUnico:iconoPotHTML({simbolo:icon, color:(tid && COLOR_TAC[tid]) || '#38bdf8', nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, fusion:op.accion === 'fusionar', grande:true}), sugerido:k === mejor, cinta: op.accion === 'fusionar' ? 'FUSIÓN' : fus.length && nv >= 3 ? '⚗️ ABRE FUSIÓN' : null, cintaColor:op.accion === 'fusionar' ? 'bg-amber-400' : 'bg-fuchsia-400', aplicar:() => {
         if (op.accion === 'reparar') this.run.base.vida = Math.min(this.run.base.vidaMax, this.run.base.vida + 30); else l.aplicar(op);
         const nuevoId = op.accion === 'nuevo' ? op.id : op.accion === 'fusionar' ? op.receta.resultado : null;
         if (nuevoId) this.app.progreso.descubrir(BONUS_DEFS[nuevoId].fusion ? 'fusiones' : 'tacticos', nuevoId);

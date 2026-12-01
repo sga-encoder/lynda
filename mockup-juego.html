@@ -1620,6 +1620,9 @@ const xpTipoSiguiente = n => 20 + n * 12;           // XP que necesita un tipo d
    ===================================================================== */
 const MUNDO = {W:600, H:600, suelo:172, base:{x:300, y:300, r:24, w:46}, radio:290};
 const distP = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+/** Estructuras alrededor de la base: pista de despegue y aterrizaje (pilotos), taller de reparación (ingenieros) y estación médica. */
+const ESTRUCTURAS = (() => { const B = {x:300, y:300}, P = (a, r) => ({x:B.x + Math.cos(a) * r, y:B.y + Math.sin(a) * r});
+  return {pista:{...P(-0.35, 58), r:16, icon:'🛬', nombre:'Pista de despegue'}, taller:{...P(1.75, 56), r:12, icon:'🔧', nombre:'Taller de reparación'}, medica:{...P(3.85, 56), r:12, icon:'⛑️', nombre:'Estación médica'}}; })();
 const VIDA_ALIEN = 5;            // aguantan bastantes disparos: sin potenciadores la pelea dura          // los alienígenas aguantan varios disparos (se ve la pelea)
 
 class Pool {
@@ -1776,7 +1779,8 @@ class WaveDirector {
     for (const [k, , w] of opciones){ if ((r -= w) <= 0){ id = k; break; } }
     const grupo = Math.min(36 - m.enemigos.length, 2 + this.rng.int(0, 1 + Math.floor((this.cfg.q ?? t) / 1.5))), ang = this.rng.next() * Math.PI * 2;
     for (let g = 0; g < grupo; g++){
-      const e = ponerEnBorde(ENEMIGOS[id](0, this.cfg), ang + (g - grupo / 2) * 0.08);
+      const e = ponerEnBorde(ENEMIGOS[id](0, this.cfg), ang + (g - grupo / 2) * 0.22 + (this.rng.next() - 0.5) * 0.15);   // cada uno por su lado
+      e.x += (this.rng.next() - 0.5) * 18; e.y += (this.rng.next() - 0.5) * 18; e.retraso = g * 0.6;
       if (!e.armas.length && !e.jefe && this.rng.next() < Math.min(0.95, BALANCE.disparan + 0.05 * (this.cfg.q ?? t)))   // casi todos disparan (se ve la pelea)
         e.armas = [{t:1.5 + this.rng.next() * 2, tipo:'acido', rango:e.vuela ? 140 : 110, cd:2.6 + this.rng.next(), dmg:+(0.9 * Math.sqrt(this.cfg.vida)).toFixed(2), objetivo:this.rng.next() < 0.5 ? 'base' : 'soldados'}];
       m.enemigos.push(e); if (g) this.generados++;
@@ -1820,6 +1824,7 @@ class World {
     if (curar) this.soldados.forEach(s => { if (!s.caido) s.vida = Math.min(s.vidaMax, s.vida + curar * dt); });
     this.moverUnidades(dt);
     this.accionesUnidades(dt);
+    for (const s of this.soldados) if (!s.caido && distP(s, ESTRUCTURAS.medica) < 16) s.vida = Math.min(s.vidaMax, s.vida + 0.35 * dt);   // la estación médica cura poco a poco
     this.moverDrones(dt);
     // La base dispara sola (gratis, débil) solo si no hay unidades
     if (!this.soldados.length && (this.base.cd -= dt) <= 0){
@@ -1922,6 +1927,11 @@ class World {
     const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy); if (d <= parar) return true;
     const paso = Math.min(d - parar, vel * dt); s.x += dx / d * paso; s.y += dy / d * paso; s.rumbo = Math.atan2(dy, dx); s.mueve = true; return false;
   }
+  /** Cada unidad se acerca a su objetivo por su propio ángulo (no todas en fila). */
+  puntoAtaque(s, o, dist){
+    const a = Math.atan2(s.y - o.y, s.x - o.x) + ((s.i * 0.618) % 1 - 0.5) * 1.1;
+    return {x:o.x + Math.cos(a) * dist, y:o.y + Math.sin(a) * dist};
+  }
   moverUnidades(dt){
     const C = this.clima, frio = C.vel ?? 1;
     for (const s of this.soldados){
@@ -1940,12 +1950,13 @@ class World {
           s.aterrizado = false;
           if (s.vida < s.vidaMax * 0.35 || (s.reparando && s.vida < s.vidaMax * 0.9)){     // vuelve a la zona de aterrizaje a que la reparen
             s.reparando = true; s.objetivo = null;
-            if (this.ir(s, this.guardia(s, MUNDO.base.r + 8), vel * 1.2, dt)){ s.aterrizado = true; s.vida = Math.min(s.vidaMax, s.vida + 0.25 * dt); }
+            const P = ESTRUCTURAS.pista, a = s.i * 1.9, slot = {x:P.x + Math.cos(a) * 7, y:P.y + Math.sin(a) * 7};
+            if (this.ir(s, slot, vel * 1.2, dt)){ s.aterrizado = true; s.vida = Math.min(s.vidaMax, s.vida + 0.25 * dt); }   // aterriza en la pista
             break;
           }
           s.reparando = false;
           const o = s.objetivo = this.objetivoDe(s);
-          if (o) this.ir(s, o, vel, dt, alc * 0.7); else this.ir(s, this.guardia(s, 70), vel, dt);
+          if (o) this.ir(s, this.puntoAtaque(s, o, alc * 0.7), vel, dt); else this.ir(s, this.guardia(s, 70), vel, dt);
           break;
         }
         case 'medico': {                                                 // va detrás de su escolta (ingeniero o terrestre)
@@ -1955,22 +1966,23 @@ class World {
           const meta = caido && distP(caido, this.base) < 200 ? caido : herido ?? escolta;
           if (meta){ const k = meta === escolta ? 14 : 18, dx = this.base.x - meta.x, dy = this.base.y - meta.y, d = Math.hypot(dx, dy) || 1;
             this.ir(s, {x:meta.x + dx / d * k, y:meta.y + dy / d * k}, vel, dt); }
-          else this.ir(s, this.guardia(s, 40), vel, dt);
+          else { const M = ESTRUCTURAS.medica, a = s.i * 2.1; this.ir(s, {x:M.x + Math.cos(a) * 9, y:M.y + Math.sin(a) * 9}, vel, dt); }   // espera en la estación médica
           break;
         }
         case 'ingeniero': {
           const piloto = this.soldados.find(x => x.rol === 'piloto' && x.reparando);
           const medico = this.soldados.filter(x => x.rol === 'medico' && !x.caido).sort((a, b) => distP(a, s) - distP(b, s))[0];
           const o = s.objetivo = this.objetivoDe(s);
-          if (piloto || this.base.vida < this.base.vidaMax * 0.6) this.ir(s, this.guardia(s, MUNDO.base.r + 10), vel, dt);   // zona de aterrizaje
+          if (piloto){ const P = ESTRUCTURAS.pista; this.ir(s, {x:P.x - 6 + s.i % 3 * 4, y:P.y + 12}, vel, dt); }   // a la pista: repara las naves que aterrizan
+          else if (this.base.vida < this.base.vidaMax * 0.6){ const T = ESTRUCTURAS.taller; this.ir(s, {x:T.x + (s.i % 3 - 1) * 6, y:T.y}, vel, dt); }   // al taller: repara la base
           else if (medico){ const dx = medico.x - this.base.x, dy = medico.y - this.base.y, d = Math.hypot(dx, dy) || 1; this.ir(s, {x:medico.x + dx / d * 10, y:medico.y + dy / d * 10}, vel, dt); }   // delante del médico
           else if (o) this.ir(s, o, vel, dt, 40);
-          else this.ir(s, this.guardia(s, 45), vel, dt);
+          else { const T = ESTRUCTURAS.taller; this.ir(s, {x:T.x + (s.i % 3 - 1) * 7, y:T.y + 8}, vel, dt); }
           break;
         }
         default: {                                                       // terrestre
           const o = s.objetivo = this.objetivoDe(s);
-          if (o) this.ir(s, o, vel, dt, alc * 0.8); else this.ir(s, this.guardia(s, 60), vel, dt);
+          if (o) this.ir(s, this.puntoAtaque(s, o, alc * 0.8), vel, dt); else this.ir(s, this.guardia(s, 60), vel, dt);
         }
       }
       const R = MUNDO.radio - 6, dx = s.x - this.base.x, dy = s.y - this.base.y, d = Math.hypot(dx, dy);   // dentro del mapa
@@ -2078,7 +2090,7 @@ class World {
     const nave = this.soldados.find(x => x.rol === 'piloto' && x.aterrizado && x.vida < x.vidaMax && distP(x, s) < 40);
     const v = A.reparar * (s.mult ?? 1) * (1 + ep.dmg);
     if (nave && this.energia.gastar(A.costo * 0.6)){ s.apoyoT = A.cd * Math.max(0.35, 1 + ep.cd) * 0.6; nave.vida = Math.min(nave.vidaMax, nave.vida + v); this.texto(nave.x, nave.y, '+🔧', '#fde68a'); this.bus.emit('xp-tipo', {tipo:s.tipo, xp:1.5}); return; }
-    if (distP(s, this.base) < MUNDO.base.r + 26 && this.base.vida < this.base.vidaMax && this.energia.gastar(A.costo)){
+    if ((distP(s, this.base) < MUNDO.base.r + 26 || distP(s, ESTRUCTURAS.taller) < 18) && this.base.vida < this.base.vidaMax && this.energia.gastar(A.costo)){
       s.apoyoT = A.cd * Math.max(0.35, 1 + ep.cd); this.base.vida = Math.min(this.base.vidaMax, this.base.vida + v);
       this.texto(this.base.x, this.base.y, '+🔧', '#fde68a'); this.bus.emit('xp-tipo', {tipo:s.tipo, xp:1.5}); return; }
     s.apoyoT = 0.4;
@@ -2092,7 +2104,10 @@ class World {
     return s && distP(s, e) < 70 && !e.apurado ? s : this.base;
   }
   moverEnemigos(dt, lento){
-    const C = this.clima;
+    const C = this.clima, tierra = this.enemigos.filter(e => !e.vuela && !e.bajoTierra);
+    for (let i = 0; i < tierra.length; i++) for (let j = i + 1; j < tierra.length; j++){   // que no se amontonen
+      const a = tierra[i], b = tierra[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), m = 6 * ((a.escala + b.escala) / 2);
+      if (d > 0.01 && d < m){ const k = (m - d) / 2 / d; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; } }
     for (const e of [...this.enemigos]){
       e.fase += dt * 8; if (e.escudoT > 0) e.escudoT -= dt; if (e.blindadoT > 0) e.blindadoT -= dt;
       const vel = e.vel * lento * (e.congelado > 0 ? 0.15 : 1) * (e.vuela ? (C.voladores ?? 1) : 1); e.congelado = Math.max(0, e.congelado - dt);
@@ -2110,11 +2125,11 @@ class World {
           this.ir(e, e.pasada, vel, dt);
         } else if (e.flota){                                              // se queda a distancia (y poco a poco se acerca)
           if (distP(e, this.base) > e.flota) haciaBase();
-          else { e.orbita = (e.orbita ?? Math.atan2(e.y - this.base.y, e.x - this.base.x)) + dt * 0.15; e.x = this.base.x + Math.cos(e.orbita) * e.flota; e.y = this.base.y + Math.sin(e.orbita) * e.flota;
+          else { e.orbita = (e.orbita ?? Math.atan2(e.y - this.base.y, e.x - this.base.x)) + dt * 0.15; e.x = this.base.x + Math.cos(e.orbita) * e.flota; e.y = this.base.y + Math.sin(e.orbita) * e.flota; e.rumbo = e.orbita + Math.PI / 2;
             if ((e.esperaT = (e.esperaT ?? 0) + dt) > 8){ e.esperaT = 0; e.flota = Math.max(70, e.flota * 0.8); } }
         } else {                                                           // nave de transporte: va a la base y suelta exploradores
           const d = distP(e, this.base);
-          if (d > 90) haciaBase(); else { e.orbita = (e.orbita ?? Math.atan2(e.y - this.base.y, e.x - this.base.x)) + dt * 0.25; e.x = this.base.x + Math.cos(e.orbita) * 90; e.y = this.base.y + Math.sin(e.orbita) * 90; }
+          if (d > 90) haciaBase(); else { e.orbita = (e.orbita ?? Math.atan2(e.y - this.base.y, e.x - this.base.x)) + dt * 0.25; e.x = this.base.x + Math.cos(e.orbita) * 90; e.y = this.base.y + Math.sin(e.orbita) * 90; e.rumbo = e.orbita + Math.PI / 2; }
           if (f === 'nave' && (e.soltados ?? 0) < 3 && d < 220 && (e.soltar -= dt) <= 0){
             e.soltar = 5; e.soltados = (e.soltados ?? 0) + 1;
             const al = ENEMIGOS.explorador(0, {vida:e.vidaMax / VIDA_ALIEN / 7, velocidad:e.vel / 16}); Object.assign(al, {x:e.x, y:e.y, h:e.h - 4, estado:'cae'}); this.enemigos.push(al);
@@ -2140,7 +2155,10 @@ class World {
       const d = distP(e, presa);
       if (d > alcance){
         if (e.salta && presa !== this.base && d < 30){ e.saltando = 0; e.x0 = e.x; e.y0 = e.y; const a = Math.atan2(this.base.y - e.y, this.base.x - e.x); e.x1 = e.x + Math.cos(a) * 45; e.y1 = e.y + Math.sin(a) * 45; continue; }
-        const dx = presa.x - e.x, dy = presa.y - e.y; e.rumbo = Math.atan2(dy, dx); e.x += dx / d * vel * dt; e.y += dy / d * vel * dt; e.camina = true; continue;
+        if ((e.retraso = (e.retraso ?? 0) - dt) > 0) continue;
+        e.desvio ??= (Math.random() - 0.5) * 1.3;                      // cada alien avanza por su propio camino (en curva, no en fila)
+        const giro = e.desvio * Math.min(1, (d - alcance) / 120) + Math.sin(e.fase * 0.15) * 0.25;
+        const a = Math.atan2(presa.y - e.y, presa.x - e.x) + giro; e.rumbo = a; e.x += Math.cos(a) * vel * dt; e.y += Math.sin(a) * vel * dt; e.camina = true; continue;
       }
       e.camina = false; e.ataca = (e.ataca ?? 0) + dt;                   // cuerpo a cuerpo
       if (presa === this.base){ this.base.dañar(e.dps * 2 * dt); this.bus.emit('base-dañada'); }
@@ -2354,6 +2372,10 @@ class Renderer {
     c.strokeStyle = '#ffffff12'; c.lineWidth = 1; for (const r of [70, 140, 210]){ c.beginPath(); c.arc(0, 0, r, 0, 6.28); c.stroke(); }
     c.restore();
     for (const [x, y, r, cristal] of this.rocas){ const [px, py] = this.P(x, y); c.fillStyle = cristal ? '#7c3aed88' : '#57534e'; c.beginPath(); c.ellipse(px, py, r, r * 0.6, 0, 0, 6.28); c.fill(); }
+    for (const E of Object.values(ESTRUCTURAS)){                      // pista, taller y estación médica
+      const [ex, ey] = this.P(E.x, E.y); c.fillStyle = E === ESTRUCTURAS.medica ? '#e2e8f0' : E === ESTRUCTURAS.pista ? '#1e293b' : '#78350f';
+      c.beginPath(); c.ellipse(ex, ey, E.r, E.r * 0.62, 0, 0, 6.28); c.fill(); c.strokeStyle = E === ESTRUCTURAS.medica ? '#dc2626' : '#fbbf24'; c.lineWidth = 0.8; c.stroke();
+      c.font = '8px system-ui'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(E.icon, ex, ey + 3); }
     this.base(c, m.base, t);
     // Todo lo que tiene altura se dibuja de atrás hacia adelante
     const cosas = [...m.soldados.map(o => ['s', o]), ...m.enemigos.map(o => ['e', o]), ...(m.drones ?? []).map(o => ['d', o])].sort((a, b) => a[1].y - b[1].y);
@@ -3349,6 +3371,7 @@ class Renderer3D {
     for (let i = 0; i < (this.alta ? 6 : 2); i++){ const L = new T.PointLight(0xffaa55, 0, 90, 2); L.vida = 0; S.add(L); this.luces.push(L); }
     // Base
     this.base = base3D(); this.base.raiz.position.set(-MUNDO.base.w / 2, 0, 0); S.add(this.base.raiz);
+    this.armarEstructuras();
     // Proyectiles, partículas, cintas y rocas enemigas
     const cap = this.capBalas = 500;
     this.balasIM = new T.InstancedMesh(new T.SphereGeometry(1, 10, 8), new T.MeshBasicMaterial({color:0xffffff, toneMapped:false}), cap);
@@ -3366,6 +3389,30 @@ class Renderer3D {
     this.nieve = new T.Points(gn, new T.PointsMaterial({color:0xf8fafc, size:3, map:Kit3D.glow(), transparent:true, depthWrite:false, opacity:0.95})); this.nieve.frustumCulled = false; S.add(this.nieve);
     this.nubes = Array.from({length:8}, (_, i) => { const s = new T.Sprite(new T.SpriteMaterial({map:Kit3D.glow(), color:0xcbd5e1, transparent:true, opacity:0.0, depthWrite:false}));
       s.scale.set(260, 120, 1); s.position.set(-40 + i * 45, 40 + (i % 3) * 30, 20 - (i % 4) * 30); S.add(s); return s; });
+  }
+  /** Pista de despegue (pilotos), taller de reparación (ingenieros) y estación médica, con su letrero. */
+  armarEstructuras(){
+    const T = THREE, {G, mat, pieza, grupo} = M3, S = this.scene, en = E => grupo([this.X(E.x), 0, this.Z(E.y)]);
+    const letrero = (g, E, alto) => { const t = Kit3D.texto(`${E.icon} ${E.nombre}`, '#ffffff'), sp = new T.Sprite(t.mat); sp.scale.set(5 * t.aspect, 5, 1); sp.position.set(0, alto, 0); g.add(sp); };
+    // Pista: plataforma con marcas y luces
+    const P = en(ESTRUCTURAS.pista); S.add(P);
+    pieza(G.cil(), mat('#1e293b', {r:0.6, m:0.3}), [0, 0.4, 0], [ESTRUCTURAS.pista.r, 0.8, ESTRUCTURAS.pista.r], null, P);
+    for (const [x, z, w, d] of [[-4, 0, 1.4, 10], [4, 0, 1.4, 10], [0, 0, 8, 1.4]]) pieza(G.caja(), mat('#fbbf24', {e:'#f59e0b', ei:0.6}), [x, 0.9, z], [w, 0.2, d], null, P);   // «H»
+    for (let i = 0; i < 8; i++){ const a = i / 8 * 6.283; pieza(G.cil(), mat('#38bdf8', {e:'#38bdf8', ei:2, liso:true}), [Math.cos(a) * 14, 1, Math.sin(a) * 14], [0.8, 0.8, 0.8], null, P); }
+    letrero(P, ESTRUCTURAS.pista, 14);
+    // Taller: galpón con techo inclinado y grúa
+    const W = en(ESTRUCTURAS.taller); S.add(W);
+    pieza(G.caja(), mat('#78350f', {r:0.8}), [0, 5, 0], [16, 10, 12], null, W);
+    pieza(G.caja(), mat('#a16207', {r:0.6, m:0.3}), [0, 10.8, 0], [17, 1.6, 13], null, W);
+    pieza(G.caja(), mat('#111827'), [0, 4, 6.1], [9, 7, 0.4], null, W);
+    pieza(G.caja(), mat('#facc15', {m:0.4}), [7, 12, -3], [1.2, 14, 1.2], null, W); pieza(G.caja(), mat('#facc15', {m:0.4}), [3, 18.5, -3], [10, 1, 1], null, W);
+    letrero(W, ESTRUCTURAS.taller, 26);
+    // Estación médica: carpa blanca con cruz roja
+    const M = en(ESTRUCTURAS.medica); S.add(M);
+    pieza(G.cupula(), mat('#f1f5f9', {r:0.5}), [0, 0, 0], [11, 9, 11], null, M);
+    pieza(G.caja(), mat('#dc2626', {e:'#dc2626', ei:0.5}), [0, 9.5, 0], [6, 1.6, 1.6], null, M); pieza(G.caja(), mat('#dc2626', {e:'#dc2626', ei:0.5}), [0, 9.5, 0], [1.6, 1.6, 6], null, M);
+    pieza(G.cil(), mat('#86efac', {e:'#22c55e', ei:1.2, op:0.35}), [0, 0.3, 0], [16, 0.3, 16], null, M);
+    letrero(M, ESTRUCTURAS.medica, 20);
   }
   resize(){
     const r = this.cv.getBoundingClientRect(), w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
@@ -3464,7 +3511,7 @@ class Renderer3D {
         }
         return x; });
       r.raiz.position.set(this.X(s.x), s.h ?? 0, this.Z(s.y)); r.raiz.scale.setScalar(ESCALA_3D);
-      r.raiz.rotation.y = -(s.rumbo ?? 0);
+      { const dif = ((-(s.rumbo ?? 0) - r.raiz.rotation.y) % 6.2832 + 9.4248) % 6.2832 - 3.1416; r.raiz.rotation.y += dif * Math.min(1, dt * 8); }
       if (r.vidaPrev !== null && s.vida < r.vidaPrev - 0.01) r.dano = 1; r.vidaPrev = s.vida; r.dano = Math.max(0, r.dano - dt * 4);
       const furia = s.furiaT > 0 ? 0.35 + 0.15 * Math.sin(t * 20) : 0;
       r.mats.forEach(x => x.emissive.setRGB(r.dano * 0.8 + furia, furia * 0.4, 0));
@@ -3495,7 +3542,8 @@ class Renderer3D {
       const r = this.ente(e, () => enemigo3D(e)), esc = e.escala ?? 1, X = this.X(e.x), Z = this.Z(e.y), H = e.bajoTierra ? -6 : e.h ?? 0;
       r.raiz.position.set(X, H, Z);
       r.raiz.scale.setScalar(esc * ESCALA_3D);
-      r.raiz.rotation.y = -(e.rumbo ?? Math.atan2(MUNDO.base.y - e.y, MUNDO.base.x - e.x)) + Math.PI;   // miran hacia donde van
+      const rumbo = e.rumbo ?? Math.atan2(MUNDO.base.y - e.y, MUNDO.base.x - e.x), dif = ((-rumbo - r.raiz.rotation.y) % 6.2832 + 9.4248) % 6.2832 - 3.1416;
+      r.raiz.rotation.y += dif * Math.min(1, dt * 8);                     // miran (de frente) hacia donde caminan, girando suave
       const frio = e.congelado > 0; if (r.frio !== frio){ r.frio = frio; r.mats.forEach(x => x.color.copy(frio ? Kit3D.color('#7dd3fc') : x.userData.c)); }
       if (r.vidaPrev !== undefined && e.vida < r.vidaPrev - 0.01) r.dano = 1; r.vidaPrev = e.vida; r.dano = Math.max(0, (r.dano ?? 0) - dt * 5);
       const d = r.dano * 0.9; r.mats.forEach(x => x.emissive && x.emissive.copy(x.userData.e).add({r:d + (frio ? 0.05 : 0), g:d + (frio ? 0.25 : 0), b:d + (frio ? 0.4 : 0)}));
@@ -3989,6 +4037,18 @@ function iconoPotHTML({armaId, armaIcon, simbolo, color = '#71717a', nivel = 0, 
   return `<span class="relative inline-flex shrink-0 items-center justify-center" style="width:${t}px;height:${t}px;border-radius:${forma};background:${tex}, radial-gradient(circle at 35% 30%, ${color}, ${color}33 60%, #0b1023);box-shadow:${anillos ? anillos + ',' : ''}0 0 ${8 + 5 * nivel}px ${color}${fusion ? `, 0 0 0 ${3 + 3 * Math.min(4, nivel)}px #f0abfc` : ''}">
     <span style="font-size:${t * 0.45}px;filter:drop-shadow(0 2px 2px #000a)">${armaIcon ?? simbolo}</span>
     ${armaIcon && simbolo ? `<span class="absolute -bottom-1 -right-1 flex items-center justify-center rounded-full ring-2 ring-zinc-950" style="width:${t * 0.46}px;height:${t * 0.46}px;font-size:${t * 0.27}px;background:${fusion ? 'linear-gradient(135deg,#d946ef,#f59e0b)' : color}">${simbolo}</span>` : ''}</span>`;
+}
+/** Estadísticas de un táctico: ahora → con la opción elegida (nuevo, mejora o fusión). */
+function statsTacHTML(o){
+  if (!o) return '';
+  if (!o.despues) return `<p class="rounded-xl border border-zinc-800 bg-zinc-900/80 p-2 text-center text-sm text-zinc-300">${o.icon} ${o.nombre}: ${o.desc}</p>`;
+  const lab = k => (typeof ETIQUETA_STAT !== 'undefined' && ETIQUETA_STAT[k]) || ({xp:'Experiencia ×', reduccionSold:'Daño recibido −', critico:'Daño doble', congelaProb:'Congelar', ahorro:'Costo ×', energiaBaja:'⚡ por baja', torreta:'Torreta (daño)'})[k] || k;
+  const fmt = (k, v) => v == null ? '—' : typeof v === 'number' ? (['critico', 'congelaProb', 'reduccionSold', 'perforacion'].includes(k) && v <= 1 ? `${Math.round(v * 100)} %` : +v.toFixed(2)) : v;
+  const claves = [...new Set([...Object.keys(o.antes ?? {}), ...Object.keys(o.despues)])];
+  return `<div class="mb-1 flex items-center justify-between text-[11px] text-zinc-400"><span>${o.icon} <b class="text-zinc-200">${o.nombre}</b></span><span>Ahora → Con la mejora</span></div>
+    <div class="grid grid-cols-3 gap-1.5">${claves.map(k => { const a = o.antes?.[k], d = o.despues[k], cambia = a !== d;
+      return `<div class="rounded-xl border ${cambia ? 'border-emerald-400/70 bg-emerald-400/10' : 'border-zinc-800 bg-zinc-900/80'} px-2 py-1"><div class="text-[10px] text-zinc-400">${lab(k)}</div>
+        <b class="text-sm">${fmt(k, a)}</b>${cambia ? ` <b class="text-xs text-emerald-300">→ ${fmt(k, d)}</b>` : ''}</div>`; }).join('')}</div>`;
 }
 /** Estadísticas del arma con lo que ya tiene (antes) y con la opción elegida (después). */
 function statsArmaHTML(armaId, antes, despues){
@@ -4714,8 +4774,15 @@ class BattleScene extends Scene {
       const estado0 = {potenciadores:{...(r.potenciadores ?? {})}, fusionesArma:[...(r.fusionesArma ?? [])], supers:[...(r.supers ?? [])]};
       let visor = null, raf = 0;
       const parar = () => { cancelAnimationFrame(raf); visor?.dispose?.(); visor = null; };
-      const mostrar = est => {
+      const mostrar = (est, op = null) => {
         const cv = this.$('capa').querySelector('[data-vsold]'); if (!cv) return; parar();
+        if (paso.tactico){                                             // táctico: su modelo 3D y cómo cambian sus estadísticas
+          const o = op ?? ops[0], it = o?.vistaTac; this.$('capa').querySelector('[data-stats]').innerHTML = statsTacHTML(o);
+          if (!it){ cv.classList.add('hidden'); return; } cv.classList.remove('hidden');
+          try { visor = vitrina3D() ? new Vitrina3D(cv, it, true) : null; } catch { visor = null; }
+          if (!visor){ cv.classList.add('hidden'); return; }
+          const t0 = performance.now(), anim = now => { visor?.dibujar((now - t0) / 1000); raf = requestAnimationFrame(anim); }; raf = requestAnimationFrame(anim); return;
+        }
         const it = {kind:'potarma', tipo:paso.tipo, arma, pot:'run', run:est};
         try { visor = vitrina3D() ? new Vitrina3D(cv, it, true) : new VistaPrevia(cv, it); } catch { visor = new VistaPrevia(cv, it); }
         const t0 = performance.now(), anim = now => { visor?.dibujar((now - t0) / 1000); raf = requestAnimationFrame(anim); }; raf = requestAnimationFrame(anim);
@@ -4725,7 +4792,7 @@ class BattleScene extends Scene {
         <h2 class="text-center text-2xl font-black">🌊 Fin de la oleada ${r.oleada}</h2>
         <p class="text-center text-xs text-zinc-400">Elección ${i + 1} de ${cola.length}</p>
         <h3 class="mt-3 text-center text-lg font-bold">${titulo}</h3><p class="text-center text-sm text-zinc-400">${sub}</p>
-        ${arma ? `<canvas data-vsold class="mt-3 block aspect-[120/62] w-full rounded-3xl bg-gradient-to-b from-[#0b1023] to-[#312e81]"></canvas><div data-stats class="mt-2"></div>` : ''}
+        ${arma || paso.tactico ? `<canvas data-vsold class="mt-3 block aspect-[120/62] w-full rounded-3xl bg-gradient-to-b from-[#0b1023] to-[#312e81]"></canvas><div data-stats class="mt-2"></div>` : ''}
         <div class="mt-4 grid grid-cols-3 items-stretch gap-2">${ops.map((o, k) => `<button data-op="${k}" style="--c:${o.color ?? '#71717a'}" class="relative flex min-w-0 flex-col rounded-3xl border-2 bg-zinc-900 p-1.5 text-center touch-manipulation transition-transform active:scale-95 ${sel === k ? 'border-emerald-400 bg-emerald-400/10 -translate-y-1' : o.borde ?? 'border-zinc-700'}" data-borde="${o.borde ?? 'border-zinc-700'}">
             ${o.cinta ? `<span class="absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full ${o.cintaColor ?? 'bg-amber-400'} px-2 text-[9px] font-black text-zinc-950">${o.cinta}</span>` : ''}
             ${o.sugerido && this.ayuda ? '<span class="absolute -bottom-2.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-sky-400 px-2 text-[9px] font-black text-zinc-950">⭐ SUGERIDO</span>' : ''}
@@ -4736,13 +4803,14 @@ class BattleScene extends Scene {
         <button data-a="ok" class="${UI.btnP} mt-6" ${sel >= 0 ? '' : 'disabled'}>${i + 1 < cola.length ? 'Siguiente ▸' : 'Continuar'}</button>`,
       e => {
         const k = e.target.closest('[data-op]')?.dataset.op;
-        if (k != null){ sel = +k; if (arma) mostrar(ops[sel].prueba ? ops[sel].prueba(estado0) : estado0);
+        if (k != null){ sel = +k; if (arma) mostrar(ops[sel].prueba ? ops[sel].prueba(estado0) : estado0); if (paso.tactico) mostrar(null, ops[sel]);
           this.$('capa').querySelectorAll('[data-op]').forEach(b => { const on = +b.dataset.op === sel; b.classList.toggle('border-emerald-400', on); b.classList.toggle('bg-emerald-400/10', on); b.classList.toggle('-translate-y-1', on);
             b.dataset.borde.split(' ').forEach(c => b.classList.toggle(c, !on)); });
           this.$('capa').querySelector('[data-a="ok"]').disabled = false; return; }
         if (e.target.closest('[data-a="ok"]') && sel >= 0){ parar(); ops[sel].aplicar(); siguiente(i + 1); }
       });
       if (arma) mostrar(sel >= 0 && ops[sel].prueba ? ops[sel].prueba(estado0) : estado0);
+      if (paso.tactico) mostrar(null, ops[Math.max(0, sel)]);
     };
     siguiente(0);
   }
@@ -4789,7 +4857,10 @@ class BattleScene extends Scene {
         [BONUS_DEFS[op.id].icon, `${BONUS_DEFS[op.id].name} (nuevo)`, BONUS_DEFS[op.id].desc];
       const tid = op.accion === 'nuevo' ? op.id : op.accion === 'mejorar' ? op.bonus.id : null, fus = tid ? fusionDe(tid) : [], nv = op.accion === 'mejorar' ? op.bonus.nivel + 1 : 1;
       const extra = fus.length ? ` · ⚗️ En nivel 3 abre fusión con ${[...new Set(fus.map(f => f.armaIcon))].join(' ')}` : '';
-      return {icon, nombre:nombre.replace(/ → Nv \d+$/, ''), desc:desc + extra, tactico:tid, nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, color:tid ? COLOR_TAC[tid] ?? '#38bdf8' : '#38bdf8', iconoUnico:iconoPotHTML({simbolo:icon, color:(tid && COLOR_TAC[tid]) || '#38bdf8', nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, fusion:op.accion === 'fusionar', grande:true}), sugerido:k === mejor, cinta: op.accion === 'fusionar' ? 'FUSIÓN' : fus.length && nv >= 3 ? '⚗️ ABRE FUSIÓN' : null, cintaColor:op.accion === 'fusionar' ? 'bg-amber-400' : 'bg-fuchsia-400', aplicar:() => {
+      const N = id => BONUS_DEFS[id]?.niveles ?? [], antes = op.accion === 'mejorar' ? N(tid)[op.bonus.nivel - 1] : null,
+        despues = op.accion === 'mejorar' ? N(tid)[op.bonus.nivel] : op.accion === 'nuevo' ? N(tid)[0] : op.accion === 'fusionar' ? N(op.receta.resultado)[3] : null;
+      const idVista = op.accion === 'fusionar' ? op.receta.resultado : tid;
+      return {icon, nombre:nombre.replace(/ → Nv \d+$/, ''), desc:desc + extra, tactico:tid, antes, despues, vistaTac:idVista ? {kind:'pot', id:idVista, x:{nombre:BONUS_DEFS[idVista].name, icon:BONUS_DEFS[idVista].icon, desc:BONUS_DEFS[idVista].desc}, d:{icon:BONUS_DEFS[idVista].icon}} : null, nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, color:tid ? COLOR_TAC[tid] ?? '#38bdf8' : '#38bdf8', iconoUnico:iconoPotHTML({simbolo:icon, color:(tid && COLOR_TAC[tid]) || '#38bdf8', nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, fusion:op.accion === 'fusionar', grande:true}), sugerido:k === mejor, cinta: op.accion === 'fusionar' ? 'FUSIÓN' : fus.length && nv >= 3 ? '⚗️ ABRE FUSIÓN' : null, cintaColor:op.accion === 'fusionar' ? 'bg-amber-400' : 'bg-fuchsia-400', aplicar:() => {
         if (op.accion === 'reparar') this.run.base.vida = Math.min(this.run.base.vidaMax, this.run.base.vida + 30); else l.aplicar(op);
         const nuevoId = op.accion === 'nuevo' ? op.id : op.accion === 'fusionar' ? op.receta.resultado : null;
         if (nuevoId) this.app.progreso.descubrir(BONUS_DEFS[nuevoId].fusion ? 'fusiones' : 'tacticos', nuevoId);

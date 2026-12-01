@@ -11,6 +11,9 @@
    ===================================================================== */
 const MUNDO = {W:600, H:600, suelo:172, base:{x:300, y:300, r:24, w:46}, radio:290};
 const distP = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+/** Estructuras alrededor de la base: pista de despegue y aterrizaje (pilotos), taller de reparación (ingenieros) y estación médica. */
+const ESTRUCTURAS = (() => { const B = {x:300, y:300}, P = (a, r) => ({x:B.x + Math.cos(a) * r, y:B.y + Math.sin(a) * r});
+  return {pista:{...P(-0.35, 58), r:16, icon:'🛬', nombre:'Pista de despegue'}, taller:{...P(1.75, 56), r:12, icon:'🔧', nombre:'Taller de reparación'}, medica:{...P(3.85, 56), r:12, icon:'⛑️', nombre:'Estación médica'}}; })();
 const VIDA_ALIEN = 5;            // aguantan bastantes disparos: sin potenciadores la pelea dura          // los alienígenas aguantan varios disparos (se ve la pelea)
 
 class Pool {
@@ -167,7 +170,8 @@ class WaveDirector {
     for (const [k, , w] of opciones){ if ((r -= w) <= 0){ id = k; break; } }
     const grupo = Math.min(36 - m.enemigos.length, 2 + this.rng.int(0, 1 + Math.floor((this.cfg.q ?? t) / 1.5))), ang = this.rng.next() * Math.PI * 2;
     for (let g = 0; g < grupo; g++){
-      const e = ponerEnBorde(ENEMIGOS[id](0, this.cfg), ang + (g - grupo / 2) * 0.08);
+      const e = ponerEnBorde(ENEMIGOS[id](0, this.cfg), ang + (g - grupo / 2) * 0.22 + (this.rng.next() - 0.5) * 0.15);   // cada uno por su lado
+      e.x += (this.rng.next() - 0.5) * 18; e.y += (this.rng.next() - 0.5) * 18; e.retraso = g * 0.6;
       if (!e.armas.length && !e.jefe && this.rng.next() < Math.min(0.95, BALANCE.disparan + 0.05 * (this.cfg.q ?? t)))   // casi todos disparan (se ve la pelea)
         e.armas = [{t:1.5 + this.rng.next() * 2, tipo:'acido', rango:e.vuela ? 140 : 110, cd:2.6 + this.rng.next(), dmg:+(0.9 * Math.sqrt(this.cfg.vida)).toFixed(2), objetivo:this.rng.next() < 0.5 ? 'base' : 'soldados'}];
       m.enemigos.push(e); if (g) this.generados++;
@@ -211,6 +215,7 @@ class World {
     if (curar) this.soldados.forEach(s => { if (!s.caido) s.vida = Math.min(s.vidaMax, s.vida + curar * dt); });
     this.moverUnidades(dt);
     this.accionesUnidades(dt);
+    for (const s of this.soldados) if (!s.caido && distP(s, ESTRUCTURAS.medica) < 16) s.vida = Math.min(s.vidaMax, s.vida + 0.35 * dt);   // la estación médica cura poco a poco
     this.moverDrones(dt);
     // La base dispara sola (gratis, débil) solo si no hay unidades
     if (!this.soldados.length && (this.base.cd -= dt) <= 0){
@@ -313,6 +318,11 @@ class World {
     const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy); if (d <= parar) return true;
     const paso = Math.min(d - parar, vel * dt); s.x += dx / d * paso; s.y += dy / d * paso; s.rumbo = Math.atan2(dy, dx); s.mueve = true; return false;
   }
+  /** Cada unidad se acerca a su objetivo por su propio ángulo (no todas en fila). */
+  puntoAtaque(s, o, dist){
+    const a = Math.atan2(s.y - o.y, s.x - o.x) + ((s.i * 0.618) % 1 - 0.5) * 1.1;
+    return {x:o.x + Math.cos(a) * dist, y:o.y + Math.sin(a) * dist};
+  }
   moverUnidades(dt){
     const C = this.clima, frio = C.vel ?? 1;
     for (const s of this.soldados){
@@ -331,12 +341,13 @@ class World {
           s.aterrizado = false;
           if (s.vida < s.vidaMax * 0.35 || (s.reparando && s.vida < s.vidaMax * 0.9)){     // vuelve a la zona de aterrizaje a que la reparen
             s.reparando = true; s.objetivo = null;
-            if (this.ir(s, this.guardia(s, MUNDO.base.r + 8), vel * 1.2, dt)){ s.aterrizado = true; s.vida = Math.min(s.vidaMax, s.vida + 0.25 * dt); }
+            const P = ESTRUCTURAS.pista, a = s.i * 1.9, slot = {x:P.x + Math.cos(a) * 7, y:P.y + Math.sin(a) * 7};
+            if (this.ir(s, slot, vel * 1.2, dt)){ s.aterrizado = true; s.vida = Math.min(s.vidaMax, s.vida + 0.25 * dt); }   // aterriza en la pista
             break;
           }
           s.reparando = false;
           const o = s.objetivo = this.objetivoDe(s);
-          if (o) this.ir(s, o, vel, dt, alc * 0.7); else this.ir(s, this.guardia(s, 70), vel, dt);
+          if (o) this.ir(s, this.puntoAtaque(s, o, alc * 0.7), vel, dt); else this.ir(s, this.guardia(s, 70), vel, dt);
           break;
         }
         case 'medico': {                                                 // va detrás de su escolta (ingeniero o terrestre)
@@ -346,22 +357,23 @@ class World {
           const meta = caido && distP(caido, this.base) < 200 ? caido : herido ?? escolta;
           if (meta){ const k = meta === escolta ? 14 : 18, dx = this.base.x - meta.x, dy = this.base.y - meta.y, d = Math.hypot(dx, dy) || 1;
             this.ir(s, {x:meta.x + dx / d * k, y:meta.y + dy / d * k}, vel, dt); }
-          else this.ir(s, this.guardia(s, 40), vel, dt);
+          else { const M = ESTRUCTURAS.medica, a = s.i * 2.1; this.ir(s, {x:M.x + Math.cos(a) * 9, y:M.y + Math.sin(a) * 9}, vel, dt); }   // espera en la estación médica
           break;
         }
         case 'ingeniero': {
           const piloto = this.soldados.find(x => x.rol === 'piloto' && x.reparando);
           const medico = this.soldados.filter(x => x.rol === 'medico' && !x.caido).sort((a, b) => distP(a, s) - distP(b, s))[0];
           const o = s.objetivo = this.objetivoDe(s);
-          if (piloto || this.base.vida < this.base.vidaMax * 0.6) this.ir(s, this.guardia(s, MUNDO.base.r + 10), vel, dt);   // zona de aterrizaje
+          if (piloto){ const P = ESTRUCTURAS.pista; this.ir(s, {x:P.x - 6 + s.i % 3 * 4, y:P.y + 12}, vel, dt); }   // a la pista: repara las naves que aterrizan
+          else if (this.base.vida < this.base.vidaMax * 0.6){ const T = ESTRUCTURAS.taller; this.ir(s, {x:T.x + (s.i % 3 - 1) * 6, y:T.y}, vel, dt); }   // al taller: repara la base
           else if (medico){ const dx = medico.x - this.base.x, dy = medico.y - this.base.y, d = Math.hypot(dx, dy) || 1; this.ir(s, {x:medico.x + dx / d * 10, y:medico.y + dy / d * 10}, vel, dt); }   // delante del médico
           else if (o) this.ir(s, o, vel, dt, 40);
-          else this.ir(s, this.guardia(s, 45), vel, dt);
+          else { const T = ESTRUCTURAS.taller; this.ir(s, {x:T.x + (s.i % 3 - 1) * 7, y:T.y + 8}, vel, dt); }
           break;
         }
         default: {                                                       // terrestre
           const o = s.objetivo = this.objetivoDe(s);
-          if (o) this.ir(s, o, vel, dt, alc * 0.8); else this.ir(s, this.guardia(s, 60), vel, dt);
+          if (o) this.ir(s, this.puntoAtaque(s, o, alc * 0.8), vel, dt); else this.ir(s, this.guardia(s, 60), vel, dt);
         }
       }
       const R = MUNDO.radio - 6, dx = s.x - this.base.x, dy = s.y - this.base.y, d = Math.hypot(dx, dy);   // dentro del mapa
@@ -469,7 +481,7 @@ class World {
     const nave = this.soldados.find(x => x.rol === 'piloto' && x.aterrizado && x.vida < x.vidaMax && distP(x, s) < 40);
     const v = A.reparar * (s.mult ?? 1) * (1 + ep.dmg);
     if (nave && this.energia.gastar(A.costo * 0.6)){ s.apoyoT = A.cd * Math.max(0.35, 1 + ep.cd) * 0.6; nave.vida = Math.min(nave.vidaMax, nave.vida + v); this.texto(nave.x, nave.y, '+🔧', '#fde68a'); this.bus.emit('xp-tipo', {tipo:s.tipo, xp:1.5}); return; }
-    if (distP(s, this.base) < MUNDO.base.r + 26 && this.base.vida < this.base.vidaMax && this.energia.gastar(A.costo)){
+    if ((distP(s, this.base) < MUNDO.base.r + 26 || distP(s, ESTRUCTURAS.taller) < 18) && this.base.vida < this.base.vidaMax && this.energia.gastar(A.costo)){
       s.apoyoT = A.cd * Math.max(0.35, 1 + ep.cd); this.base.vida = Math.min(this.base.vidaMax, this.base.vida + v);
       this.texto(this.base.x, this.base.y, '+🔧', '#fde68a'); this.bus.emit('xp-tipo', {tipo:s.tipo, xp:1.5}); return; }
     s.apoyoT = 0.4;
@@ -483,7 +495,10 @@ class World {
     return s && distP(s, e) < 70 && !e.apurado ? s : this.base;
   }
   moverEnemigos(dt, lento){
-    const C = this.clima;
+    const C = this.clima, tierra = this.enemigos.filter(e => !e.vuela && !e.bajoTierra);
+    for (let i = 0; i < tierra.length; i++) for (let j = i + 1; j < tierra.length; j++){   // que no se amontonen
+      const a = tierra[i], b = tierra[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), m = 6 * ((a.escala + b.escala) / 2);
+      if (d > 0.01 && d < m){ const k = (m - d) / 2 / d; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; } }
     for (const e of [...this.enemigos]){
       e.fase += dt * 8; if (e.escudoT > 0) e.escudoT -= dt; if (e.blindadoT > 0) e.blindadoT -= dt;
       const vel = e.vel * lento * (e.congelado > 0 ? 0.15 : 1) * (e.vuela ? (C.voladores ?? 1) : 1); e.congelado = Math.max(0, e.congelado - dt);
@@ -501,11 +516,11 @@ class World {
           this.ir(e, e.pasada, vel, dt);
         } else if (e.flota){                                              // se queda a distancia (y poco a poco se acerca)
           if (distP(e, this.base) > e.flota) haciaBase();
-          else { e.orbita = (e.orbita ?? Math.atan2(e.y - this.base.y, e.x - this.base.x)) + dt * 0.15; e.x = this.base.x + Math.cos(e.orbita) * e.flota; e.y = this.base.y + Math.sin(e.orbita) * e.flota;
+          else { e.orbita = (e.orbita ?? Math.atan2(e.y - this.base.y, e.x - this.base.x)) + dt * 0.15; e.x = this.base.x + Math.cos(e.orbita) * e.flota; e.y = this.base.y + Math.sin(e.orbita) * e.flota; e.rumbo = e.orbita + Math.PI / 2;
             if ((e.esperaT = (e.esperaT ?? 0) + dt) > 8){ e.esperaT = 0; e.flota = Math.max(70, e.flota * 0.8); } }
         } else {                                                           // nave de transporte: va a la base y suelta exploradores
           const d = distP(e, this.base);
-          if (d > 90) haciaBase(); else { e.orbita = (e.orbita ?? Math.atan2(e.y - this.base.y, e.x - this.base.x)) + dt * 0.25; e.x = this.base.x + Math.cos(e.orbita) * 90; e.y = this.base.y + Math.sin(e.orbita) * 90; }
+          if (d > 90) haciaBase(); else { e.orbita = (e.orbita ?? Math.atan2(e.y - this.base.y, e.x - this.base.x)) + dt * 0.25; e.x = this.base.x + Math.cos(e.orbita) * 90; e.y = this.base.y + Math.sin(e.orbita) * 90; e.rumbo = e.orbita + Math.PI / 2; }
           if (f === 'nave' && (e.soltados ?? 0) < 3 && d < 220 && (e.soltar -= dt) <= 0){
             e.soltar = 5; e.soltados = (e.soltados ?? 0) + 1;
             const al = ENEMIGOS.explorador(0, {vida:e.vidaMax / VIDA_ALIEN / 7, velocidad:e.vel / 16}); Object.assign(al, {x:e.x, y:e.y, h:e.h - 4, estado:'cae'}); this.enemigos.push(al);
@@ -531,7 +546,10 @@ class World {
       const d = distP(e, presa);
       if (d > alcance){
         if (e.salta && presa !== this.base && d < 30){ e.saltando = 0; e.x0 = e.x; e.y0 = e.y; const a = Math.atan2(this.base.y - e.y, this.base.x - e.x); e.x1 = e.x + Math.cos(a) * 45; e.y1 = e.y + Math.sin(a) * 45; continue; }
-        const dx = presa.x - e.x, dy = presa.y - e.y; e.rumbo = Math.atan2(dy, dx); e.x += dx / d * vel * dt; e.y += dy / d * vel * dt; e.camina = true; continue;
+        if ((e.retraso = (e.retraso ?? 0) - dt) > 0) continue;
+        e.desvio ??= (Math.random() - 0.5) * 1.3;                      // cada alien avanza por su propio camino (en curva, no en fila)
+        const giro = e.desvio * Math.min(1, (d - alcance) / 120) + Math.sin(e.fase * 0.15) * 0.25;
+        const a = Math.atan2(presa.y - e.y, presa.x - e.x) + giro; e.rumbo = a; e.x += Math.cos(a) * vel * dt; e.y += Math.sin(a) * vel * dt; e.camina = true; continue;
       }
       e.camina = false; e.ataca = (e.ataca ?? 0) + dt;                   // cuerpo a cuerpo
       if (presa === this.base){ this.base.dañar(e.dps * 2 * dt); this.bus.emit('base-dañada'); }
@@ -745,6 +763,10 @@ class Renderer {
     c.strokeStyle = '#ffffff12'; c.lineWidth = 1; for (const r of [70, 140, 210]){ c.beginPath(); c.arc(0, 0, r, 0, 6.28); c.stroke(); }
     c.restore();
     for (const [x, y, r, cristal] of this.rocas){ const [px, py] = this.P(x, y); c.fillStyle = cristal ? '#7c3aed88' : '#57534e'; c.beginPath(); c.ellipse(px, py, r, r * 0.6, 0, 0, 6.28); c.fill(); }
+    for (const E of Object.values(ESTRUCTURAS)){                      // pista, taller y estación médica
+      const [ex, ey] = this.P(E.x, E.y); c.fillStyle = E === ESTRUCTURAS.medica ? '#e2e8f0' : E === ESTRUCTURAS.pista ? '#1e293b' : '#78350f';
+      c.beginPath(); c.ellipse(ex, ey, E.r, E.r * 0.62, 0, 0, 6.28); c.fill(); c.strokeStyle = E === ESTRUCTURAS.medica ? '#dc2626' : '#fbbf24'; c.lineWidth = 0.8; c.stroke();
+      c.font = '8px system-ui'; c.textAlign = 'center'; c.fillStyle = '#fff'; c.fillText(E.icon, ex, ey + 3); }
     this.base(c, m.base, t);
     // Todo lo que tiene altura se dibuja de atrás hacia adelante
     const cosas = [...m.soldados.map(o => ['s', o]), ...m.enemigos.map(o => ['e', o]), ...(m.drones ?? []).map(o => ['d', o])].sort((a, b) => a[1].y - b[1].y);

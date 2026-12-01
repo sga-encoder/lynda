@@ -368,6 +368,7 @@ class Renderer3D {
     for (let i = 0; i < (this.alta ? 6 : 2); i++){ const L = new T.PointLight(0xffaa55, 0, 90, 2); L.vida = 0; S.add(L); this.luces.push(L); }
     // Base
     this.base = base3D(); this.base.raiz.position.set(-MUNDO.base.w / 2, 0, 0); S.add(this.base.raiz);
+    this.armarEstructuras();
     // Proyectiles, partículas, cintas y rocas enemigas
     const cap = this.capBalas = 500;
     this.balasIM = new T.InstancedMesh(new T.SphereGeometry(1, 10, 8), new T.MeshBasicMaterial({color:0xffffff, toneMapped:false}), cap);
@@ -385,6 +386,30 @@ class Renderer3D {
     this.nieve = new T.Points(gn, new T.PointsMaterial({color:0xf8fafc, size:3, map:Kit3D.glow(), transparent:true, depthWrite:false, opacity:0.95})); this.nieve.frustumCulled = false; S.add(this.nieve);
     this.nubes = Array.from({length:8}, (_, i) => { const s = new T.Sprite(new T.SpriteMaterial({map:Kit3D.glow(), color:0xcbd5e1, transparent:true, opacity:0.0, depthWrite:false}));
       s.scale.set(260, 120, 1); s.position.set(-40 + i * 45, 40 + (i % 3) * 30, 20 - (i % 4) * 30); S.add(s); return s; });
+  }
+  /** Pista de despegue (pilotos), taller de reparación (ingenieros) y estación médica, con su letrero. */
+  armarEstructuras(){
+    const T = THREE, {G, mat, pieza, grupo} = M3, S = this.scene, en = E => grupo([this.X(E.x), 0, this.Z(E.y)]);
+    const letrero = (g, E, alto) => { const t = Kit3D.texto(`${E.icon} ${E.nombre}`, '#ffffff'), sp = new T.Sprite(t.mat); sp.scale.set(5 * t.aspect, 5, 1); sp.position.set(0, alto, 0); g.add(sp); };
+    // Pista: plataforma con marcas y luces
+    const P = en(ESTRUCTURAS.pista); S.add(P);
+    pieza(G.cil(), mat('#1e293b', {r:0.6, m:0.3}), [0, 0.4, 0], [ESTRUCTURAS.pista.r, 0.8, ESTRUCTURAS.pista.r], null, P);
+    for (const [x, z, w, d] of [[-4, 0, 1.4, 10], [4, 0, 1.4, 10], [0, 0, 8, 1.4]]) pieza(G.caja(), mat('#fbbf24', {e:'#f59e0b', ei:0.6}), [x, 0.9, z], [w, 0.2, d], null, P);   // «H»
+    for (let i = 0; i < 8; i++){ const a = i / 8 * 6.283; pieza(G.cil(), mat('#38bdf8', {e:'#38bdf8', ei:2, liso:true}), [Math.cos(a) * 14, 1, Math.sin(a) * 14], [0.8, 0.8, 0.8], null, P); }
+    letrero(P, ESTRUCTURAS.pista, 14);
+    // Taller: galpón con techo inclinado y grúa
+    const W = en(ESTRUCTURAS.taller); S.add(W);
+    pieza(G.caja(), mat('#78350f', {r:0.8}), [0, 5, 0], [16, 10, 12], null, W);
+    pieza(G.caja(), mat('#a16207', {r:0.6, m:0.3}), [0, 10.8, 0], [17, 1.6, 13], null, W);
+    pieza(G.caja(), mat('#111827'), [0, 4, 6.1], [9, 7, 0.4], null, W);
+    pieza(G.caja(), mat('#facc15', {m:0.4}), [7, 12, -3], [1.2, 14, 1.2], null, W); pieza(G.caja(), mat('#facc15', {m:0.4}), [3, 18.5, -3], [10, 1, 1], null, W);
+    letrero(W, ESTRUCTURAS.taller, 26);
+    // Estación médica: carpa blanca con cruz roja
+    const M = en(ESTRUCTURAS.medica); S.add(M);
+    pieza(G.cupula(), mat('#f1f5f9', {r:0.5}), [0, 0, 0], [11, 9, 11], null, M);
+    pieza(G.caja(), mat('#dc2626', {e:'#dc2626', ei:0.5}), [0, 9.5, 0], [6, 1.6, 1.6], null, M); pieza(G.caja(), mat('#dc2626', {e:'#dc2626', ei:0.5}), [0, 9.5, 0], [1.6, 1.6, 6], null, M);
+    pieza(G.cil(), mat('#86efac', {e:'#22c55e', ei:1.2, op:0.35}), [0, 0.3, 0], [16, 0.3, 16], null, M);
+    letrero(M, ESTRUCTURAS.medica, 20);
   }
   resize(){
     const r = this.cv.getBoundingClientRect(), w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
@@ -483,7 +508,7 @@ class Renderer3D {
         }
         return x; });
       r.raiz.position.set(this.X(s.x), s.h ?? 0, this.Z(s.y)); r.raiz.scale.setScalar(ESCALA_3D);
-      r.raiz.rotation.y = -(s.rumbo ?? 0);
+      { const dif = ((-(s.rumbo ?? 0) - r.raiz.rotation.y) % 6.2832 + 9.4248) % 6.2832 - 3.1416; r.raiz.rotation.y += dif * Math.min(1, dt * 8); }
       if (r.vidaPrev !== null && s.vida < r.vidaPrev - 0.01) r.dano = 1; r.vidaPrev = s.vida; r.dano = Math.max(0, r.dano - dt * 4);
       const furia = s.furiaT > 0 ? 0.35 + 0.15 * Math.sin(t * 20) : 0;
       r.mats.forEach(x => x.emissive.setRGB(r.dano * 0.8 + furia, furia * 0.4, 0));
@@ -514,7 +539,8 @@ class Renderer3D {
       const r = this.ente(e, () => enemigo3D(e)), esc = e.escala ?? 1, X = this.X(e.x), Z = this.Z(e.y), H = e.bajoTierra ? -6 : e.h ?? 0;
       r.raiz.position.set(X, H, Z);
       r.raiz.scale.setScalar(esc * ESCALA_3D);
-      r.raiz.rotation.y = -(e.rumbo ?? Math.atan2(MUNDO.base.y - e.y, MUNDO.base.x - e.x)) + Math.PI;   // miran hacia donde van
+      const rumbo = e.rumbo ?? Math.atan2(MUNDO.base.y - e.y, MUNDO.base.x - e.x), dif = ((-rumbo - r.raiz.rotation.y) % 6.2832 + 9.4248) % 6.2832 - 3.1416;
+      r.raiz.rotation.y += dif * Math.min(1, dt * 8);                     // miran (de frente) hacia donde caminan, girando suave
       const frio = e.congelado > 0; if (r.frio !== frio){ r.frio = frio; r.mats.forEach(x => x.color.copy(frio ? Kit3D.color('#7dd3fc') : x.userData.c)); }
       if (r.vidaPrev !== undefined && e.vida < r.vidaPrev - 0.01) r.dano = 1; r.vidaPrev = e.vida; r.dano = Math.max(0, (r.dano ?? 0) - dt * 5);
       const d = r.dano * 0.9; r.mats.forEach(x => x.emissive && x.emissive.copy(x.userData.e).add({r:d + (frio ? 0.05 : 0), g:d + (frio ? 0.25 : 0), b:d + (frio ? 0.4 : 0)}));

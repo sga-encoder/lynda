@@ -435,6 +435,14 @@ function tutorialAprender(){
   document.body.appendChild(banner); pintar(); setTimeout(siguiente, 700);
 }
 window.tutorialAprender = tutorialAprender;
+/** Vuelve a mostrar el tutorial: misión 1 de El Despertar guiada y, al liberarlo, la guía de Aprender. */
+function repetirTutorial(){
+  const P = progresoJuego(); P.data.tutorialDespertar = false; P.data.tutorialAprender = false; P.guardar();
+  if (JUEGO) Object.assign(JUEGO.progreso.data, {tutorialDespertar:false, tutorialAprender:false});
+  location.hash = '#/jugar';
+  setTimeout(() => { abrirJuego(); JUEGO?.iniciarDespertar(0); }, 300);
+}
+window.repetirTutorial = repetirTutorial;
 /** Bandeja falsa (igual a la real) para la demostración del menú. */
 function menuDemo(modo){
   const cats = [['🔢','Números'],['𝑥','Variables'],['±','Signos'],['ƒ','Funciones'],['🧩','Agrupar']];
@@ -827,7 +835,8 @@ function pintarAjustes(){
       : window.__almacenLleno ? `<p class="mt-2 rounded-xl bg-amber-100 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">⚠️ El almacenamiento del navegador está lleno: borra partidas guardadas viejas o usa <b>⬇ Exportar</b>.</p>` : ''}
     <div class="mt-4"><b class="text-sm">Tema</b><div class="mt-1.5 flex gap-2">${opt('data-aj="claro"', !dark, '☀️ Claro')}${opt('data-aj="oscuro"', dark, '🌙 Oscuro')}</div></div>
     <div class="mt-4"><b class="text-sm">🎮 Juego</b>
-      <button data-aj="ayuda" class="mt-1.5 flex min-h-12 w-full items-center gap-3 rounded-xl border-2 border-stone-200 px-3 text-left touch-manipulation active:scale-[0.98] dark:border-zinc-700"><span class="text-2xl">❓</span><span class="flex-1"><b class="block text-sm">Cómo jugar</b><span class="text-xs text-stone-500 dark:text-zinc-400">Tutorial del juego paso a paso</span></span><span>▸</span></button></div>
+      <button data-aj="ayuda" class="mt-1.5 flex min-h-12 w-full items-center gap-3 rounded-xl border-2 border-stone-200 px-3 text-left touch-manipulation active:scale-[0.98] dark:border-zinc-700"><span class="text-2xl">❓</span><span class="flex-1"><b class="block text-sm">Cómo jugar</b><span class="text-xs text-stone-500 dark:text-zinc-400">Tutorial del juego paso a paso</span></span><span>▸</span></button>
+      <button data-aj="tutorial" class="mt-1.5 flex min-h-12 w-full items-center gap-3 rounded-xl border-2 border-stone-200 px-3 text-left touch-manipulation active:scale-[0.98] dark:border-zinc-700"><span class="text-2xl">🔁</span><span class="flex-1"><b class="block text-sm">Repetir el tutorial</b><span class="text-xs text-stone-500 dark:text-zinc-400">Vuelve a jugar El Despertar guiado y luego la guía de Aprender</span></span><span>▸</span></button></div>
     <div class="mt-4"><b class="text-sm">Preguntas de las cartas (juego)</b><div class="mt-1.5 flex gap-1.5">${opt('data-aj-preg="0"', !d.preguntas, '<span class="text-lg">⚡</span>Automáticas')}${opt('data-aj-preg="1"', !!d.preguntas, '<span class="text-lg">❓</span>Con preguntas')}</div>
       <p class="mt-1 text-xs text-stone-500 dark:text-zinc-400">${d.preguntas ? 'Después de usar una carta eliges el resultado correcto.' : 'Las cartas se aplican solas: solo tocas dónde usarlas.'} Con «Automáticas», la factorización solo pide tocar el polinomio.</p></div>
     <div class="mt-4"><b class="text-sm">Modo asistido (juego)</b><div class="mt-1.5 flex gap-1.5">${AY.map(([ic,n],i)=>opt(`data-aj-ayuda="${i}"`, (d.asistido ?? 0) === i, `<span class="text-lg">${ic}</span>${n}`)).join('')}</div>
@@ -868,6 +877,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-aj]')?.dataset.aj; if (!a) return;
   if (a === 'cerrar') return cerrarAjustes();
   if (a === 'ayuda'){ cerrarAjustes(); location.hash = '#/jugar/ayuda'; return; }
+  if (a === 'tutorial'){ cerrarAjustes(); repetirTutorial(); return; }
   if (a === 'claro' || a === 'oscuro'){ document.documentElement.classList.toggle('dark', a === 'oscuro'); store.set('theme', a === 'oscuro' ? 'dark' : 'light'); return pintarAjustes(); }
   if (a === 'clave') return claveDev(document.querySelector('[data-aj-clave]').value);
   if (a === 'dev'){ const P = progresoJuego(); P.data.todo = e.target.checked; P.guardar(); return pintarAjustes(); }

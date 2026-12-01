@@ -17,6 +17,28 @@ const chipsProps = props => Object.entries(props ?? {}).map(([k, v]) =>
 const COLOR_POT = {dano:'#ef4444', cad:'#facc15', alc:'#38bdf8', perf:'#a3e635', area:'#fb923c', crit:'#e879f9'};
 const COLOR_TAC = {amplificador:'#f472b6', escudo:'#60a5fa', lenta:'#22d3ee', reclutas:'#84cc16', municion:'#f59e0b', concentracion:'#a78bfa', botiquin:'#f87171',
   torreta:'#94a3b8', estudio:'#fde047', reactivo:'#fb923c', criogenico:'#7dd3fc', calculadora:'#34d399', reciclaje:'#4ade80', iman:'#e879f9'};
+/** Icono único de cada potenciador/fusión: gema del color del potenciador, con la textura propia de cada arma,
+    el icono del arma al centro, el símbolo del potenciador en la esquina y anillos según el nivel. */
+const TEXTURAS_ARMA = [
+  c => `repeating-linear-gradient(45deg, ${c}55 0 4px, transparent 4px 9px)`, c => `radial-gradient(${c}66 1.5px, transparent 2px) 0 0/8px 8px`,
+  c => `repeating-linear-gradient(0deg, ${c}44 0 2px, transparent 2px 7px), repeating-linear-gradient(90deg, ${c}44 0 2px, transparent 2px 7px)`,
+  c => `repeating-radial-gradient(circle at 50% 50%, ${c}55 0 3px, transparent 3px 8px)`, c => `repeating-conic-gradient(${c}55 0 15deg, transparent 15deg 30deg)`,
+  c => `repeating-linear-gradient(-45deg, ${c}55 0 2px, transparent 2px 6px)`, c => `linear-gradient(135deg, ${c}55 25%, transparent 25% 50%, ${c}55 50% 75%, transparent 75%) 0 0/12px 12px`,
+  c => `repeating-linear-gradient(90deg, ${c}55 0 5px, transparent 5px 10px)`, c => `radial-gradient(circle at 30% 30%, ${c}88, transparent 45%), radial-gradient(circle at 70% 70%, ${c}66, transparent 40%)`,
+  c => `repeating-linear-gradient(60deg, ${c}44 0 3px, transparent 3px 8px), repeating-linear-gradient(-60deg, ${c}44 0 3px, transparent 3px 8px)`,
+  c => `radial-gradient(${c}55 2.5px, transparent 3px) 0 0/11px 11px, radial-gradient(${c}33 2px, transparent 2.5px) 5px 5px/11px 11px`,
+  c => `repeating-conic-gradient(from 45deg, ${c}55 0 90deg, transparent 90deg 180deg) 0 0/10px 10px`, c => `repeating-linear-gradient(30deg, ${c}66 0 1px, transparent 1px 5px)`,
+  c => `conic-gradient(from 0deg, ${c}88, transparent, ${c}88, transparent, ${c}88)`, c => `repeating-radial-gradient(circle at 0 0, ${c}55 0 2px, transparent 2px 6px)`,
+];
+const FORMAS_GEMA = ['50%', '28%', '50% 50% 18% 18%', '18% 50%', '35% 65% 35% 65%'];
+function iconoPotHTML({armaId, armaIcon, simbolo, color = '#71717a', nivel = 0, fusion = false, grande = false}){
+  const idx = Object.values(ARMAS_TROPA).flat().findIndex(a => a[0] === armaId), tex = TEXTURAS_ARMA[(idx < 0 ? 0 : idx) % TEXTURAS_ARMA.length](color);
+  const forma = FORMAS_GEMA[(idx < 0 ? 0 : idx) % FORMAS_GEMA.length], t = grande ? 60 : 40;
+  const anillos = Array.from({length:Math.min(4, nivel)}, (_, k) => `0 0 0 ${2 + k * 3}px ${k % 2 ? '#0b1023' : color}`).join(',');
+  return `<span class="relative inline-flex shrink-0 items-center justify-center" style="width:${t}px;height:${t}px;border-radius:${forma};background:${tex}, radial-gradient(circle at 35% 30%, ${color}, ${color}33 60%, #0b1023);box-shadow:${anillos ? anillos + ',' : ''}0 0 ${8 + 5 * nivel}px ${color}${fusion ? `, 0 0 0 ${3 + 3 * Math.min(4, nivel)}px #f0abfc` : ''}">
+    <span style="font-size:${t * 0.45}px;filter:drop-shadow(0 2px 2px #000a)">${armaIcon ?? simbolo}</span>
+    ${armaIcon && simbolo ? `<span class="absolute -bottom-1 -right-1 flex items-center justify-center rounded-full ring-2 ring-zinc-950" style="width:${t * 0.46}px;height:${t * 0.46}px;font-size:${t * 0.27}px;background:${fusion ? 'linear-gradient(135deg,#d946ef,#f59e0b)' : color}">${simbolo}</span>` : ''}</span>`;
+}
 const pips = (n, max = 3) => `<span class="tracking-tight ${n > 3 ? 'text-amber-300' : 'text-emerald-400'}">${'●'.repeat(Math.min(n, 4))}<span class="text-zinc-600">${'●'.repeat(Math.max(0, max - n))}</span></span>`;
 const texJuego = (tex, display = true) => window.katex
   ? katex.renderToString(tex, {displayMode:display, throwOnError:false, strict:false, trust:c => c.command === '\\htmlData'})
@@ -682,9 +704,7 @@ class BattleScene extends Scene {
         <div class="mt-4 grid grid-cols-3 items-stretch gap-2">${ops.map((o, k) => `<button data-op="${k}" style="--c:${o.color ?? '#71717a'}" class="relative flex min-w-0 flex-col rounded-3xl border-2 bg-zinc-900 p-1.5 text-center touch-manipulation transition-transform active:scale-95 ${sel === k ? 'border-emerald-400 bg-emerald-400/10 -translate-y-1' : o.borde ?? 'border-zinc-700'}" data-borde="${o.borde ?? 'border-zinc-700'}">
             ${o.cinta ? `<span class="absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full ${o.cintaColor ?? 'bg-amber-400'} px-2 text-[9px] font-black text-zinc-950">${o.cinta}</span>` : ''}
             ${o.sugerido && this.ayuda ? '<span class="absolute -bottom-2.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-sky-400 px-2 text-[9px] font-black text-zinc-950">⭐ SUGERIDO</span>' : ''}
-            ${o.vista ? `<canvas data-vprev="${k}" class="block aspect-[120/70] w-full rounded-2xl bg-gradient-to-b from-[#0b1023] to-[#312e81]"></canvas>`
-              : `<span class="flex aspect-[120/70] w-full items-center justify-center rounded-2xl" style="background:radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 45%, transparent), #0b1023 75%)">${vitrina3D() ? icono3D(o.icon, 'block h-12 w-12') : `<span class="text-4xl">${o.icon}</span>`}</span>`}
-            <span class="mt-1 flex items-center justify-center gap-1 text-lg leading-none">${o.armaIcon ? `<span class="text-sm">${o.armaIcon}</span>` : ''}<span class="flex h-7 w-7 items-center justify-center rounded-full text-base" style="background:color-mix(in srgb, var(--c) 35%, #18181b);box-shadow:0 0 10px var(--c)">${o.icon}</span></span>
+            <span class="flex aspect-[120/80] w-full items-center justify-center rounded-2xl" style="background:radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--c) 30%, transparent), #0b1023 75%)">${o.iconoUnico ?? (vitrina3D() ? icono3D(o.icon, 'block h-12 w-12') : `<span class="text-4xl">${o.icon}</span>`)}</span>
             <b class="mt-1 block text-[12px] leading-tight">${o.nombre}</b>
             ${o.nivel ? `<span class="text-[11px]">${pips(o.nivel, o.max ?? 3)}</span>` : ''}
             <small class="mt-0.5 block text-[10.5px] leading-snug text-zinc-400">${o.desc}</small></button>`).join('')}</div>
@@ -695,15 +715,8 @@ class BattleScene extends Scene {
           this.$('capa').querySelectorAll('[data-op]').forEach(b => { const on = +b.dataset.op === sel; b.classList.toggle('border-emerald-400', on); b.classList.toggle('bg-emerald-400/10', on); b.classList.toggle('-translate-y-1', on);
             b.dataset.borde.split(' ').forEach(c => b.classList.toggle(c, !on)); });
           this.$('capa').querySelector('[data-a="ok"]').disabled = false; return; }
-        if (e.target.closest('[data-a="ok"]') && sel >= 0){ parar(); ops[sel].aplicar(); siguiente(i + 1); }
+        if (e.target.closest('[data-a="ok"]') && sel >= 0){ ops[sel].aplicar(); siguiente(i + 1); }
       });
-      // Vistas previas animadas (3D si los gráficos lo permiten; si no, 2D)
-      const visores = [...this.$('capa').querySelectorAll('canvas[data-vprev]')].map(cv => { const it = ops[+cv.dataset.vprev].vista;
-        if (vitrina3D()) try { return new Vitrina3D(cv, it, false); } catch (err){ console.warn(err); }
-        return new VistaPrevia(cv, it); });
-      let raf = 0; const t0 = performance.now(), anim = now => { visores.forEach(v => v.dibujar((now - t0) / 1000)); raf = requestAnimationFrame(anim); };
-      const parar = () => { cancelAnimationFrame(raf); visores.forEach(v => v.dispose?.()); };
-      if (visores.length) raf = requestAnimationFrame(anim);
     };
     siguiente(0);
   }
@@ -713,12 +726,12 @@ class BattleScene extends Scene {
     const pot = r.potenciadores ??= {}, sup = r.supers ??= [], fus = r.fusionesArma ??= [];
     const normales = rng.shuffle(PLANTILLAS_POT.map(p => `${arma}:${p.k}`).filter(id => (pot[id] ?? 0) < MAX_POT)).map(id => { const P = POTENCIADORES[id], n = pot[id] ?? 0;
       return {icon:P.icon, nombre:P.nombre.split(' · ')[0], nivel:n + 1, max:MAX_POT, armaIcon:P.armaIcon, color:COLOR_POT[id.split(':').at(-1)], desc:`${P.armaNombre}: ${P.desc}`,
-        vista:{kind:'potarma', tipo, arma, pot:id, nivel:n + 1, base:{...pot}}, aplicar:() => { pot[id] = n + 1; this.app.progreso.descubrir('potenciadores', id); }}; });
+        iconoUnico:iconoPotHTML({armaId:arma, armaIcon:P.armaIcon, simbolo:P.icon, color:COLOR_POT[id.split(':').at(-1)], nivel:n + 1, grande:true}), aplicar:() => { pot[id] = n + 1; this.app.progreso.descubrir('potenciadores', id); }}; });
     const fusiones = fusionesDisponibles(r, arma).map(id => { const F = FUSIONES_ARMA[id];
-      return {icon:F.icon, nombre:F.nombre, armaIcon:F.armaIcon, color:'#d946ef', vista:{kind:'pot', id, x:{...F, fusionArma:true}, d:{icon:F.icon}}, desc:`${F.armaIcon} + ${BONUS_DEFS[F.tactico].icon} ${BONUS_DEFS[F.tactico].name}: ${F.desc}`, cinta:'FUSIÓN', cintaColor:'bg-fuchsia-400', borde:'border-fuchsia-400/70 bg-zinc-900',
+      return {icon:F.icon, nombre:F.nombre, armaIcon:F.armaIcon, color:'#d946ef', iconoUnico:iconoPotHTML({armaId:F.arma, armaIcon:F.armaIcon, simbolo:BONUS_DEFS[F.tactico].icon, color:COLOR_TAC[F.tactico] ?? '#d946ef', nivel:4, fusion:true, grande:true}), desc:`${F.armaIcon} + ${BONUS_DEFS[F.tactico].icon} ${BONUS_DEFS[F.tactico].name}: ${F.desc}`, cinta:'FUSIÓN', cintaColor:'bg-fuchsia-400', borde:'border-fuchsia-400/70 bg-zinc-900',
         aplicar:() => { fus.push(id); this.app.progreso.descubrir('fusiones', id); }}; });
     const supers = superDisponibles(this.app, r).slice(0, 1).map(id => { const S = SUPERPOTENCIADORES[id];
-      return {icon:S.icon, nombre:S.nombre, desc:S.desc, color:'#f59e0b', vista:{kind:'pot', id, x:S, d:{icon:S.icon}}, cinta:'SÚPER', borde:'border-amber-400/70 bg-zinc-900', aplicar:() => { sup.push(id); this.app.progreso.descubrir('potenciadores', id); }}; });
+      return {icon:S.icon, nombre:S.nombre, desc:S.desc, color:'#f59e0b', iconoUnico:iconoPotHTML({simbolo:S.icon, color:'#f59e0b', nivel:4, grande:true}), cinta:'SÚPER', borde:'border-amber-400/70 bg-zinc-900', aplicar:() => { sup.push(id); this.app.progreso.descubrir('potenciadores', id); }}; });
     const ops = [...fusiones.slice(0, 1), ...supers, ...normales].slice(0, 3);
     if (ops.length) ops[0].sugerido = true;
     return ops;
@@ -749,7 +762,7 @@ class BattleScene extends Scene {
         [BONUS_DEFS[op.id].icon, `${BONUS_DEFS[op.id].name} (nuevo)`, BONUS_DEFS[op.id].desc];
       const tid = op.accion === 'nuevo' ? op.id : op.accion === 'mejorar' ? op.bonus.id : null, fus = tid ? fusionDe(tid) : [], nv = op.accion === 'mejorar' ? op.bonus.nivel + 1 : 1;
       const extra = fus.length ? ` · ⚗️ En nivel 3 abre fusión con ${[...new Set(fus.map(f => f.armaIcon))].join(' ')}` : '';
-      return {icon, nombre:nombre.replace(/ → Nv \d+$/, ''), desc:desc + extra, tactico:tid, nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, color:tid ? COLOR_TAC[tid] ?? '#38bdf8' : '#38bdf8', sugerido:k === mejor, cinta: op.accion === 'fusionar' ? 'FUSIÓN' : fus.length && nv >= 3 ? '⚗️ ABRE FUSIÓN' : null, cintaColor:op.accion === 'fusionar' ? 'bg-amber-400' : 'bg-fuchsia-400', aplicar:() => {
+      return {icon, nombre:nombre.replace(/ → Nv \d+$/, ''), desc:desc + extra, tactico:tid, nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, color:tid ? COLOR_TAC[tid] ?? '#38bdf8' : '#38bdf8', iconoUnico:iconoPotHTML({simbolo:icon, color:(tid && COLOR_TAC[tid]) || '#38bdf8', nivel:op.accion === 'fusionar' ? 4 : tid ? nv : 0, fusion:op.accion === 'fusionar', grande:true}), sugerido:k === mejor, cinta: op.accion === 'fusionar' ? 'FUSIÓN' : fus.length && nv >= 3 ? '⚗️ ABRE FUSIÓN' : null, cintaColor:op.accion === 'fusionar' ? 'bg-amber-400' : 'bg-fuchsia-400', aplicar:() => {
         if (op.accion === 'reparar') this.run.base.vida = Math.min(this.run.base.vidaMax, this.run.base.vida + 30); else l.aplicar(op);
         const nuevoId = op.accion === 'nuevo' ? op.id : op.accion === 'fusionar' ? op.receta.resultado : null;
         if (nuevoId) this.app.progreso.descubrir(BONUS_DEFS[nuevoId].fusion ? 'fusiones' : 'tacticos', nuevoId);

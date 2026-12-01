@@ -89,7 +89,7 @@ class VistaPrevia extends Renderer {
   armaSoldado(c, it, t){
     const s = new Soldado(0, it.tipo); s.x = 18; this.soldado(c, s);
     const e = ENEMIGOS.explorador(100, {vida:1, velocidad:1}); e.x = 100; e.y = MUNDO.suelo; e.estado = 'camina'; e.fase = t * 6; this.enemigo(c, e, t);
-    const fx = fxDisparo({potenciadores:potenciadoresMuestra(it)}, it.arma), granada = fx.forma === 'granada' || fx.forma === 'orbe' && it.tipo === 'granadero';
+    const fx = fxDisparo(it.run ?? {potenciadores:potenciadoresMuestra(it)}, it.arma), granada = fx.forma === 'granada' || fx.forma === 'orbe' && it.tipo === 'granadero';
     for (let k = 0; k < 3; k++){
       const u = ((t * 0.9 + k / 3) % 1), x = 24 + 72 * u, y = MUNDO.suelo - 12 - (granada ? 26 * Math.sin(Math.PI * u) : 0);
       const hist = fx.estela ? Array.from({length:3 + 2 * fx.estela}, (_, j) => [x - (j + 1) * 3, y]).reverse().flat() : null;
@@ -244,7 +244,8 @@ class CatalogoScene extends Scene {
     } else if (it.kind === 'potarma'){
       const x = it.x;
       vista = `<canvas data-grande class="block aspect-[120/70] w-full rounded-2xl bg-gradient-to-b from-[#0b1023] to-[#312e81]"></canvas>`;
-      cuerpo = `<p class="text-sm text-zinc-300">${x.desc}</p><p class="mt-2 text-xs text-zinc-400">${it.pot === 'todos' ? `💥 Carga reforzada: bala más grande · ⏩ Mecanismo rápido + 📏 Mira extendida: estela más larga · 🌀 Onda expansiva: anillo alrededor · 🔩 Punta perforante: raya cian delante · 🎯 Golpe certero: chispas. Las fusiones del arma además cambian su color.`
+      const ico = it.pot && it.pot !== 'todos' ? `<div class="mb-2 flex items-center gap-3">${[1, 2, 3].map(n => `<span class="flex flex-col items-center gap-1">${iconoPotHTML({armaId:it.arma, armaIcon:x.armaIcon, simbolo:x.icon, color:COLOR_POT[it.pot.split(':').at(-1)], nivel:n})}<small class="text-[10px] text-zinc-400">Nv ${n}</small></span>`).join('')}</div>` : '';
+      cuerpo = `${ico}<p class="text-sm text-zinc-300">${x.desc}</p><p class="mt-2 text-xs text-zinc-400">${it.pot === 'todos' ? `💥 Carga reforzada: bala más grande · ⏩ Mecanismo rápido + 📏 Mira extendida: estela más larga · 🌀 Onda expansiva: anillo alrededor · 🔩 Punta perforante: raya cian delante · 🎯 Golpe certero: chispas. Las fusiones del arma además cambian su color.`
         : it.pot ? `Potenciador de <b>${x.armaNombre}</b> (${SOLDADOS[it.tipo].name}): se elige al subir de nivel en la partida, hasta nivel ${MAX_POT}. Mira cómo cambia el disparo.` : `Arma de ${SOLDADOS[it.tipo].name}: se equipa y mejora en 🪖 Pelotón. Tiene 6 potenciadores.`}</p>`;
     } else if (it.kind === 'pot'){
       const x = it.x;
@@ -376,14 +377,17 @@ class MazoScene extends Scene {
   }
   /** Banco de cartas del Mazo: primero las categorías; al tocar una se ven solo sus cartas. */
   bancoCategorias(D){                                                   // mismo menú que en batalla; se vuelve tocando la pestaña del área activa
-    const raiz = arbolCartas([D], D => D.cartas.all().filter(c => !c.free && this.app.cartaDesbloqueada(c.id)));
+    const libre = c => !c.free && this.app.cartaDesbloqueada(c.id);
+    const hojas = D => [...ID_UNIVERSAL].map(id => D.cartas.get(id)).filter(c => c && libre(c)).map(c => ({id:'hoja-' + c.id, hoja:c, dom:D}));   // 🧲 / 🧮 sueltas
+    const raiz = arbolCartas([D], D => D.cartas.all().filter(libre), {hojas});
     const {nodo, ruta} = navegarCartas(raiz, this.navM?.dom === D.id ? this.navM.ruta : []); this.navM = {dom:D.id, ruta};
     const pista = ruta.length ? `<p class="mt-1 text-center text-[11px] text-zinc-500">Toca la pestaña <b>${D.icon} ${AREA_CORTA[D.id]}</b> para volver.</p>` : '';
-    if (nodo.hijos) return `${pista}<div class="mt-2 flex flex-wrap justify-center gap-2">${nodo.hijos.map(k => categoriaHTML(k, D, {chica:true})).join('')}</div>`;
-    return `${pista}<div class="mt-2 flex flex-wrap justify-center gap-2">${nodo.cartas.map(c => { const P = this.app.progreso;
+    const pick = c => { const P = this.app.progreso;
         if (P.enMazo(c.id)) return cartaHTML(c, D, {attr:`data-pick="${c.id}" style="touch-action:none"`, chica:true});
         return `<span class="relative inline-block" title="Juégala ${USOS_MAZO} veces en batalla"><span class="pointer-events-none block opacity-40 grayscale">${cartaHTML(c, D, {attr:'', chica:true})}</span>
-          <span class="absolute inset-x-1 bottom-2 rounded-lg bg-zinc-950/90 px-1 py-1 text-center text-[10px] font-bold text-amber-300">🔒 ${P.usos(c.id)}/${USOS_MAZO} usos</span></span>`; }).join('')}</div>`;
+          <span class="absolute inset-x-1 bottom-2 rounded-lg bg-zinc-950/90 px-1 py-1 text-center text-[10px] font-bold text-amber-300">🔒 ${P.usos(c.id)}/${USOS_MAZO} usos</span></span>`; };
+    if (nodo.hijos) return `${pista}<div class="mt-2 flex flex-wrap justify-center gap-2">${nodo.hijos.map(k => k.hoja ? pick(k.hoja) : categoriaHTML(k, D, {chica:true})).join('')}</div>`;
+    return `${pista}<div class="mt-2 flex flex-wrap justify-center gap-2">${nodo.cartas.map(pick).join('')}</div>`;
   }
   click(e){
     const a = e.target.closest('[data-a]')?.dataset.a;

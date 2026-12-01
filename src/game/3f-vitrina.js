@@ -138,7 +138,7 @@ class Vitrina3D {
     const fusionDe = it.kind === 'fusion' ? it.d : null;
     if (it.kind === 'soldado') return this.soldadoDemo(it.id, it.uid ? RASGOS_SOLDADO[it.uid] : null, null);
     if (it.kind === 'enemigo') return this.enemigoDemo(it.id);
-    if (it.kind === 'potarma') return this.soldadoDemo(it.tipo, null, fxDisparo({potenciadores:potenciadoresMuestra(it)}, it.arma), it.pot ? POTENCIADORES[it.pot]?.icon ?? it.x?.icon : null, it.arma, it.pot === 'todos' ? '#f59e0b' : '#38bdf8');
+    if (it.kind === 'potarma') return this.soldadoDemo(it.tipo, null, fxDisparo(it.run ?? {potenciadores:potenciadoresMuestra(it)}, it.arma), it.run ? null : it.pot ? POTENCIADORES[it.pot]?.icon ?? it.x?.icon : null, it.arma, it.pot === 'todos' ? '#f59e0b' : '#38bdf8');
     if (it.kind === 'pot' && it.x?.fusionArma) return this.soldadoDemo(it.x.tipo, null, fxDisparo({fusionesArma:[it.id]}, it.x.arma), it.x.icon, it.x.arma, '#d946ef');
     if (it.kind === 'arma' || fusionDe?.tipo === 'arma') return this.torretaDemo(it.id, BONUS_DEFS[it.id] ?? fusionDe);
     if (it.kind === 'fusion') return this.fusionDemo(fusionDe?.icon ?? '❔');
@@ -291,7 +291,7 @@ class Vitrina3D {
    hexagonal que gira (con el icono en sus caras) y chispas del color del área.
    Una sola escena compartida: para cada carta solo cambia la textura, el color
    y el giro. Se dibujan solo las cartas visibles, a ~25 cuadros/s. */
-const COLOR_AREA = {fact:'#10b981', desa:'#84cc16', fund:'#6366f1', alg:'#f43f5e', dif:'#14b8a6', int:'#a855f7', libre:'#f59e0b', combo:'#fb7185', nuevo:'#71717a'};
+const COLOR_AREA = {univ:'#f472b6', fact:'#10b981', desa:'#84cc16', fund:'#6366f1', alg:'#f43f5e', dif:'#14b8a6', int:'#a855f7', libre:'#f59e0b', combo:'#fb7185', nuevo:'#71717a'};
 const Emblemas = (() => {
   let listo = false, S, cam, gema, lado, cara, borde, efx, raf = 0, ultimo = 0;
   const vivos = new Set(), visibles = new WeakMap();

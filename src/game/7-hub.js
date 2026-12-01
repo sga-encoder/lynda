@@ -59,16 +59,12 @@ class MenuScene extends PartidasScene {
       <div class="flex items-center gap-2"><button data-j="atras" class="${UI.btn} !min-h-10 !px-3">◂</button><b class="text-lg">${this.sel.infinito ? 3 : 2} · Elige la dificultad</b></div>
       <div class="grid gap-2">${DIFICULTADES.map(df => { const libre = this.app.dificultadDesbloqueada(df.id);
         return tarjetaBtn(`data-dif="${df.id}"`, libre ? df.icon : '🔒', df.nombre, libre ? df.desc : 'Se desbloquea en la Ruta', false, !libre); }).join('')}</div>`;
-    const lista = this.gestor.lista();
     this.app.html(`
     <div class="mx-auto flex h-full max-w-xl flex-col gap-3 overflow-y-auto px-4 pb-6 pt-4">
       ${msg ? `<p class="rounded-xl bg-zinc-900 px-3 py-2 text-sm text-emerald-300">${msg}</p>` : ''}
       ${cuerpo}
-      <div class="mt-3 flex items-center justify-between"><b>💾 Partidas guardadas</b><label class="${UI.btn} !min-h-9 !px-3 text-xs">⬆ Importar JSON<input type="file" accept="application/json,.json" data-a="importar" class="hidden"></label></div>
-      <div class="grid gap-2">${lista.length ? lista.map(p => this.fila(p)).join('') : '<p class="py-4 text-center text-sm text-zinc-500">Todavía no hay partidas guardadas. Se guardan solas al terminar cada misión.</p>'}</div>
       <div data-h="detalle" class="absolute inset-0 z-20 hidden"></div>
-    </div>`).onclick = e => this.clickMenu(e);
-    this.app.root.querySelector('[data-a="importar"]').onchange = e => this.importar(e.target.files[0]);
+    </div>`).onclick = e => this.clickMenu(e);   // sin lista de partidas: el avance es por mundos (mapa de cada mundo)
   }
   fila(p){
     const m = MODOS.find(x => x[0] === p.modo);
@@ -124,7 +120,7 @@ const DIAPOS = [
   {icon:'🌧️', escena:{kind:'enemigo', id:'coloso'}, titulo:'Oleadas, clima y jefes', txt:'Cada misión tiene 5 oleadas y un jefe al final. El clima cambia la batalla. Los alienígenas también disparan. Ninguna oleada termina sin resolver su problema.', anim:'animate-bounce'},
   {icon:'🪐', titulo:'Mundos, Comandantes y Soberanos', txt:'Hay 4 mundos, uno por eje (Fundamentos, Potencias y log, Diferencial, Integral). En cada uno vences a 4 <b>Comandantes</b> (5 oleadas cada misión) y luego al <b>Soberano</b>, que usa los 4 ataques.', anim:'animate-bounce'},
   {icon:'📚', titulo:'Los Comandantes se ganan estudiando', txt:'Cada Comandante y Soberano se desbloquea al terminar su tema en la 🗺️ Ruta (además de vencer al anterior). En el menú de misiones verás qué lección te falta.', anim:'animate-pulse'},
-  {icon:'🏅', titulo:'Misiones y guardado', txt:'Al cumplir cada misión el juego se detiene: sigues o guardas para después. Al terminar, unas ventanas te muestran lo nuevo que descubriste. Las partidas se exportan como JSON.', anim:'[animation:flotar_2s_ease-in-out_infinite]'},
+  {icon:'🏅', titulo:'Mundos y misiones', txt:'Cada mundo tiene 4 Comandantes y un Soberano: una misión por cada uno. Tu avance es el mapa de mundos: lo que derrotas queda liberado. Si sales de una misión, la empiezas de nuevo.', anim:'[animation:flotar_2s_ease-in-out_infinite]'},
   {icon:'♾️', titulo:'Modo infinito', txt:'Misiones sin fin con las operaciones que tú elijas: un conjunto por defecto o tu mazo personalizado.', anim:'animate-spin [animation-duration:6s]'},
   {icon:'🗺️', titulo:'Todo suma en la Ruta', txt:'El juego se abre al llegar al nivel mínimo de la Ruta. Lo que aprendes en la guía desbloquea problemas, cartas, tipos de soldado, dificultades y Comandantes.', anim:'animate-pulse'},
 ];

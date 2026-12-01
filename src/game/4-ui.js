@@ -39,6 +39,18 @@ function iconoPotHTML({armaId, armaIcon, simbolo, color = '#71717a', nivel = 0, 
     <span style="font-size:${t * 0.45}px;filter:drop-shadow(0 2px 2px #000a)">${armaIcon ?? simbolo}</span>
     ${armaIcon && simbolo ? `<span class="absolute -bottom-1 -right-1 flex items-center justify-center rounded-full ring-2 ring-zinc-950" style="width:${t * 0.46}px;height:${t * 0.46}px;font-size:${t * 0.27}px;background:${fusion ? 'linear-gradient(135deg,#d946ef,#f59e0b)' : color}">${simbolo}</span>` : ''}</span>`;
 }
+/** Estadísticas del arma con lo que ya tiene (antes) y con la opción elegida (después). */
+function statsArmaHTML(armaId, antes, despues){
+  const A = Object.values(ARMAS_TROPA).flat().find(a => a[0] === armaId); if (!A) return '';
+  const st = A[3], val = s => { const e = efectoPotencia(s, armaId);
+    return [['💥', 'Daño', `×${(st.dmg * (1 + e.dmg)).toFixed(2)}`, st.dmg * (1 + e.dmg)], ['⏩', 'Disparos/s', (1 / Math.max(0.15, st.cd * (1 + e.cd))).toFixed(2), 1 / Math.max(0.15, st.cd * (1 + e.cd))],
+      ['📏', 'Alcance', Math.round(st.rango * (1 + e.rango)), st.rango * (1 + e.rango)], ['🌀', 'Área', Math.round((st.area ?? 0) + e.area), (st.area ?? 0) + e.area],
+      ['🔩', 'Perforación', `${Math.round(100 * e.perf)} %`, e.perf], ['🎯', 'Crítico', `${Math.round(100 * e.crit)} %`, e.crit]]; };
+  const a = val(antes), d = val(despues);
+  return `<div class="grid grid-cols-3 gap-1.5">${a.map(([ic, n, txt, v], k) => { const sube = d[k][3] > v + 1e-9;
+    return `<div class="rounded-xl border ${sube ? 'border-emerald-400/70 bg-emerald-400/10' : 'border-zinc-800 bg-zinc-900/80'} px-2 py-1"><div class="text-[10px] text-zinc-400">${ic} ${n}</div>
+      <b class="text-sm">${txt}</b>${sube ? ` <b class="text-xs text-emerald-300">→ ${d[k][2]}</b>` : ''}</div>`; }).join('')}</div>`;
+}
 const pips = (n, max = 3) => `<span class="tracking-tight ${n > 3 ? 'text-amber-300' : 'text-emerald-400'}">${'●'.repeat(Math.min(n, 4))}<span class="text-zinc-600">${'●'.repeat(Math.max(0, max - n))}</span></span>`;
 const texJuego = (tex, display = true) => window.katex
   ? katex.renderToString(tex, {displayMode:display, throwOnError:false, strict:false, trust:c => c.command === '\\htmlData'})
@@ -114,12 +126,12 @@ class Run {
 }
 
 /* ---------- Cartas (diseño) ---------- */
-const GRAD = {fact:'from-cyan-400 to-emerald-500', desa:'from-lime-400 to-cyan-500', fund:'from-sky-400 to-indigo-500', alg:'from-orange-400 to-rose-500', dif:'from-emerald-400 to-teal-600', int:'from-fuchsia-400 to-violet-600', libre:'from-amber-300 to-orange-500', combo:'from-rose-400 to-amber-400', nuevo:'from-zinc-500 to-zinc-700'};
+const GRAD = {univ:'from-amber-300 via-rose-400 to-violet-500', fact:'from-cyan-400 to-emerald-500', desa:'from-lime-400 to-cyan-500', fund:'from-sky-400 to-indigo-500', alg:'from-orange-400 to-rose-500', dif:'from-emerald-400 to-teal-600', int:'from-fuchsia-400 to-violet-600', libre:'from-amber-300 to-orange-500', combo:'from-rose-400 to-amber-400', nuevo:'from-zinc-500 to-zinc-700'};
 const ktMini = tex => window.katex ? katex.renderToString(tex, {throwOnError:false, strict:false}) : tex;
 /** Categorías de cartas por área: en batalla y en el Mazo se elige área → categoría → (grupo) → carta.
     Cada categoría: [id, icono, nombre, qué cartas (lista de ids, expresión regular o null = el resto), grupos si tiene más de 4 cartas]. */
 const CATEGORIAS_CARTAS = {
-  fund:[['ecu', '⚖️', 'Ecuaciones', ['mover', 'div']], ['simp', '🧮', 'Simplificar', null]],
+  fund:[['todo', '🧱', 'Ecuaciones y simplificar', null]],          // despejar y simplificar van juntos (están relacionados)
   fact:[['simp', '🧲', 'Simplificar', ['f-seme']], ['fact', '🧩', 'Factorizar', null, [['bin', '⚔️', 'Binomios', ['f-comun', 'f-difcuad']], ['tri', '🔍', 'Trinomios', null]]]],
   desa:[['desa', '📦', 'Desarrollar', null], ['simp', '🧲', 'Simplificar', ['n-seme']]],
   alg:[['p', '⚡', 'Potencias', /^(p-|a-)/, [['pc', '✖️', 'Producto y cociente', ['p-prod', 'p-coc']], ['pp', '🔁', 'Potencia de…', ['p-pot', 'p-prodpot', 'p-cocpot']], ['pn', '🔢', 'Exponentes 0 y 1', null]]],
@@ -137,16 +149,26 @@ function repartir(defs, cartas){
   return grupos.filter(k => k.cartas.length);
 }
 const categoriasDe = (domId, cartas) => repartir(CATEGORIAS_CARTAS[domId] ?? [['todas', '🃏', 'Cartas', null]], cartas);
-/** Árbol del menú de cartas: áreas → categorías → grupos (solo si hay más de 4 cartas) → cartas. */
-function arbolCartas(doms, cartasDe){
-  return {hijos:doms.map(d => { const cs = cartasDe(d); if (!cs.length) return null;
-    return {id:d.id, icon:d.icon, nombre:AREA_CORTA[d.id] ?? d.nombre, dom:d, area:true, cartas:cs,
-      hijos:categoriasDe(d.id, cs).map(k => ({...k, dom:d, hijos:k.cartas.length > 4 && k.subs ? repartir(k.subs, k.cartas).map(g => ({...g, dom:d})) : null}))}; }).filter(Boolean)};
+/** 🧲 Términos semejantes y 🧮 Operar: una sola carta para todas las áreas (cada área usa su versión por dentro).
+    Van en el menú principal, fuera de las categorías. */
+const UNIVERSALES = {
+  'u-seme':{icon:'🧲', name:'Términos semejantes', desc:'Junta términos con la misma parte literal', formula:String.raw`3x+2x=5x`, ids:{fund:'seme', fact:'f-seme', desa:'n-seme'}},
+  'u-oper':{icon:'🧮', name:'Operar números', desc:'Calcula lo que ya son solo números', formula:String.raw`2\cdot3=6`, ids:{fund:'oper', alg:'a-oper'}},
+};
+const ID_UNIVERSAL = new Set(Object.values(UNIVERSALES).flatMap(u => Object.values(u.ids)));
+const DOM_UNIVERSAL = {id:'univ', nombre:'Todas las áreas', icon:'✨'};
+/** Árbol del menú de cartas: áreas → categorías → grupos (solo si hay más de 4 cartas) → cartas.
+    `extras`: cartas sueltas en el nivel principal; `hojas(d)`: cartas sueltas dentro de cada área. */
+function arbolCartas(doms, cartasDe, {extras = [], hojas = () => []} = {}){
+  const areas = doms.map(d => { const cs = cartasDe(d).filter(c => !ID_UNIVERSAL.has(c.id)), hs = hojas(d); if (!cs.length && !hs.length) return null;
+    return {id:d.id, icon:d.icon, nombre:AREA_CORTA[d.id] ?? d.nombre, dom:d, area:true, cartas:[...cs, ...hs.map(h => h.hoja)],
+      hijos:[...categoriasDe(d.id, cs).map(k => ({...k, dom:d, hijos:k.cartas.length > 4 && k.subs ? repartir(k.subs, k.cartas).map(g => ({...g, dom:d})) : null})), ...hs]}; }).filter(Boolean);
+  return {hijos:[...areas, ...extras]};
 }
 /** Baja por el árbol siguiendo la ruta de ids (los niveles con una sola opción se saltan solos). */
 function navegarCartas(raiz, ruta){
   let n = raiz; const valida = [];
-  const bajar = () => { while (n.hijos?.length === 1) n = n.hijos[0]; };
+  const bajar = () => { while (n.hijos?.length === 1 && !n.hijos[0].hoja) n = n.hijos[0]; };
   bajar();
   for (const id of ruta){ const h = n.hijos?.find(h => h.id === id); if (!h) break; n = h; valida.push(id); bajar(); }
   return {nodo:n, ruta:valida};
@@ -385,13 +407,18 @@ class BattleScene extends Scene {
     // Menú por niveles: áreas del mundo → categorías → grupos → cartas (nunca más de 4 opciones). Se vuelve tocando «Propiedades».
     const d = this.app.progreso.data, modo = this.run.infinito ? 'todo' : d.modo;
     const doms = Object.values(DOMINIOS).filter(D => D === this.dom || modo === 'todo' || D.id === modo || D.mundo === modo);
-    const raiz = arbolCartas(doms, D => (D === this.dom ? D.mano(this.raiz) : D.cartas.all()).filter(c => !c.free && this.app.cartaDesbloqueada(c.id)));
-    this.cartasMenu = new Map(raiz.hijos.flatMap(a => a.cartas.map(c => [c.id, {c, dom:a.dom}])));
+    const libre = c => !c.free && this.app.cartaDesbloqueada(c.id);
+    const extras = Object.entries(UNIVERSALES).filter(([, u]) => doms.some(D => u.ids[D.id] && D.cartas.get(u.ids[D.id]) && libre(D.cartas.get(u.ids[D.id]))))
+      .map(([id, u]) => ({id:'hoja-' + id, hoja:{id, ...u}, dom:DOM_UNIVERSAL}));
+    const raiz = arbolCartas(doms, D => (D === this.dom ? D.mano(this.raiz) : D.cartas.all()).filter(libre), {extras});
+    this.cartasMenu = new Map([...raiz.hijos.filter(a => a.area).flatMap(a => a.cartas.map(c => [c.id, {c, dom:a.dom}])), ...extras.map(x => [x.hoja.id, {c:x.hoja, dom:DOM_UNIVERSAL}])]);
     const {nodo, ruta} = navegarCartas(raiz, this.navJ ?? []); this.navJ = ruta;
     const txt = this.$('tabsj').querySelector('[data-tabtxt="props"]'); if (txt) txt.textContent = ruta.length ? '◀ Propiedades' : 'Propiedades';   // pista: tocarla vuelve
     const aplica = this.ayuda >= 2 ? this.dom.aplicables(this.raiz) : null, mejor = this.ayuda >= 3 ? this.dom.mejorJugada(this.raiz) : null;
     const marcaDe = cs => cs.includes(mejor?.carta) ? 'mejor' : aplica && cs.some(c => this.dom.cartas.get(c.id) === c && aplica.has(c.id)) ? 'aplica' : null;
-    if (nodo.hijos){ this.$('mano').innerHTML = nodo.hijos.map(k => categoriaHTML(k, k.dom, {marca:marcaDe(k.cartas)})).join(''); return; }
+    const real = c => UNIVERSALES[c.id] ? this.dom.cartas.get(UNIVERSALES[c.id].ids[this.dom.id]) : c;   // la carta universal es la del área del problema
+    if (nodo.hijos){ this.$('mano').innerHTML = nodo.hijos.map(k => k.hoja ? cartaHTML(k.hoja, k.dom, {sel:!!this.carta && this.carta === real(k.hoja), marca:marcaDe([real(k.hoja)].filter(Boolean))})
+      : categoriaHTML(k, k.dom, {marca:marcaDe(k.cartas)})).join(''); return; }
     this.$('mano').innerHTML = nodo.cartas.map(c => cartaHTML(c, nodo.dom, {sel:this.carta === c, marca: mejor?.carta === c ? 'mejor' : nodo.dom === this.dom && aplica?.has(c.id) ? 'aplica' : null})).join('');
   }
   mostrarPista(){
@@ -423,6 +450,8 @@ class BattleScene extends Scene {
     const cb = e.target.closest('[data-combo]')?.dataset.combo;
     if (cb) return this.usarCombo(this.run.combos.find(c => c.id === cb));
     const cid = e.target.closest('[data-carta]')?.dataset.carta;
+    if (cid && UNIVERSALES[cid]){ const c = this.dom.cartas.get(UNIVERSALES[cid].ids[this.dom.id]);   // 🧲 / 🧮: la versión del área del problema
+      return c ? this.jugarCarta(c) : this.mensaje(`${UNIVERSALES[cid].icon} <b>${UNIVERSALES[cid].name}</b> no se usa en este tipo de problema.`, 'rose'); }
     if (cid){ const m = this.cartasMenu?.get(cid) ?? {c:this.dom.cartas.get(cid), dom:this.dom};
       if (m.dom !== this.dom) return this.mensaje(`${m.c.icon} <b>${m.c.name}</b> es de <b>${m.dom.icon} ${AREA_CORTA[m.dom.id] ?? m.dom.nombre}</b>; este problema es de <b>${this.dom.icon} ${AREA_CORTA[this.dom.id] ?? this.dom.nombre}</b>.`, 'rose');
       return this.jugarCarta(m.c); }
@@ -697,11 +726,23 @@ class BattleScene extends Scene {
       const titulo = paso.tactico ? '🧠 Elige un táctico' : `${SOLDADOS[paso.tipo].icon} ${SOLDADOS[paso.tipo].name}: elige un potenciador`;
       const sub = paso.tactico ? `La XP de todos tus soldados subió los tácticos (nivel ${r.nivelTac ?? 1}). En nivel 3, un táctico abre fusiones con las armas.` : `Tus ${SOLDADOS[paso.tipo].name.toLowerCase()}s subieron de nivel (nivel ${r.nivelTipo?.[paso.tipo] ?? 1}).`;
       let sel = this.ayuda >= 3 ? ops.findIndex(o => o.sugerido) : -1;
-      // Selector horizontal: cada opción con su vista previa animada (el arma disparando con ese potenciador o fusión)
+      // Arriba: el soldado en 3D disparando con todo lo que ya tiene; abajo sus estadísticas y cómo las cambia la opción elegida
+      const arma = paso.tipo ? tropaDe(this.app.progreso).equipo[paso.tipo]?.arma : null;
+      const estado0 = {potenciadores:{...(r.potenciadores ?? {})}, fusionesArma:[...(r.fusionesArma ?? [])], supers:[...(r.supers ?? [])]};
+      let visor = null, raf = 0;
+      const parar = () => { cancelAnimationFrame(raf); visor?.dispose?.(); visor = null; };
+      const mostrar = est => {
+        const cv = this.$('capa').querySelector('[data-vsold]'); if (!cv) return; parar();
+        const it = {kind:'potarma', tipo:paso.tipo, arma, pot:'run', run:est};
+        try { visor = vitrina3D() ? new Vitrina3D(cv, it, true) : new VistaPrevia(cv, it); } catch { visor = new VistaPrevia(cv, it); }
+        const t0 = performance.now(), anim = now => { visor?.dibujar((now - t0) / 1000); raf = requestAnimationFrame(anim); }; raf = requestAnimationFrame(anim);
+        this.$('capa').querySelector('[data-stats]').innerHTML = statsArmaHTML(arma, estado0, est);
+      };
       this.abrirCapa(`
         <h2 class="text-center text-2xl font-black">🌊 Fin de la oleada ${r.oleada}</h2>
         <p class="text-center text-xs text-zinc-400">Elección ${i + 1} de ${cola.length}</p>
         <h3 class="mt-3 text-center text-lg font-bold">${titulo}</h3><p class="text-center text-sm text-zinc-400">${sub}</p>
+        ${arma ? `<canvas data-vsold class="mt-3 block aspect-[120/62] w-full rounded-3xl bg-gradient-to-b from-[#0b1023] to-[#312e81]"></canvas><div data-stats class="mt-2"></div>` : ''}
         <div class="mt-4 grid grid-cols-3 items-stretch gap-2">${ops.map((o, k) => `<button data-op="${k}" style="--c:${o.color ?? '#71717a'}" class="relative flex min-w-0 flex-col rounded-3xl border-2 bg-zinc-900 p-1.5 text-center touch-manipulation transition-transform active:scale-95 ${sel === k ? 'border-emerald-400 bg-emerald-400/10 -translate-y-1' : o.borde ?? 'border-zinc-700'}" data-borde="${o.borde ?? 'border-zinc-700'}">
             ${o.cinta ? `<span class="absolute -top-2.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full ${o.cintaColor ?? 'bg-amber-400'} px-2 text-[9px] font-black text-zinc-950">${o.cinta}</span>` : ''}
             ${o.sugerido && this.ayuda ? '<span class="absolute -bottom-2.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-sky-400 px-2 text-[9px] font-black text-zinc-950">⭐ SUGERIDO</span>' : ''}
@@ -712,12 +753,13 @@ class BattleScene extends Scene {
         <button data-a="ok" class="${UI.btnP} mt-6" ${sel >= 0 ? '' : 'disabled'}>${i + 1 < cola.length ? 'Siguiente ▸' : 'Continuar'}</button>`,
       e => {
         const k = e.target.closest('[data-op]')?.dataset.op;
-        if (k != null){ sel = +k;
+        if (k != null){ sel = +k; if (arma) mostrar(ops[sel].prueba ? ops[sel].prueba(estado0) : estado0);
           this.$('capa').querySelectorAll('[data-op]').forEach(b => { const on = +b.dataset.op === sel; b.classList.toggle('border-emerald-400', on); b.classList.toggle('bg-emerald-400/10', on); b.classList.toggle('-translate-y-1', on);
             b.dataset.borde.split(' ').forEach(c => b.classList.toggle(c, !on)); });
           this.$('capa').querySelector('[data-a="ok"]').disabled = false; return; }
-        if (e.target.closest('[data-a="ok"]') && sel >= 0){ ops[sel].aplicar(); siguiente(i + 1); }
+        if (e.target.closest('[data-a="ok"]') && sel >= 0){ parar(); ops[sel].aplicar(); siguiente(i + 1); }
       });
+      if (arma) mostrar(sel >= 0 && ops[sel].prueba ? ops[sel].prueba(estado0) : estado0);
     };
     siguiente(0);
   }
@@ -727,12 +769,13 @@ class BattleScene extends Scene {
     const pot = r.potenciadores ??= {}, sup = r.supers ??= [], fus = r.fusionesArma ??= [];
     const normales = rng.shuffle(PLANTILLAS_POT.map(p => `${arma}:${p.k}`).filter(id => (pot[id] ?? 0) < MAX_POT)).map(id => { const P = POTENCIADORES[id], n = pot[id] ?? 0;
       return {icon:P.icon, nombre:P.nombre.split(' · ')[0], nivel:n + 1, max:MAX_POT, armaIcon:P.armaIcon, color:COLOR_POT[id.split(':').at(-1)], desc:`${P.armaNombre}: ${P.desc}`,
-        iconoUnico:iconoPotHTML({armaId:arma, armaIcon:P.armaIcon, simbolo:P.icon, color:COLOR_POT[id.split(':').at(-1)], nivel:n + 1, grande:true}), aplicar:() => { pot[id] = n + 1; this.app.progreso.descubrir('potenciadores', id); }}; });
+        iconoUnico:iconoPotHTML({armaId:arma, armaIcon:P.armaIcon, simbolo:P.icon, color:COLOR_POT[id.split(':').at(-1)], nivel:n + 1, grande:true}),
+        prueba:s => ({...s, potenciadores:{...s.potenciadores, [id]:n + 1}}), aplicar:() => { pot[id] = n + 1; this.app.progreso.descubrir('potenciadores', id); }}; });
     const fusiones = fusionesDisponibles(r, arma).map(id => { const F = FUSIONES_ARMA[id];
-      return {icon:F.icon, nombre:F.nombre, armaIcon:F.armaIcon, color:'#d946ef', iconoUnico:iconoPotHTML({armaId:F.arma, armaIcon:F.armaIcon, simbolo:BONUS_DEFS[F.tactico].icon, color:COLOR_TAC[F.tactico] ?? '#d946ef', nivel:4, fusion:true, grande:true}), desc:`${F.armaIcon} + ${BONUS_DEFS[F.tactico].icon} ${BONUS_DEFS[F.tactico].name}: ${F.desc}`, cinta:'FUSIÓN', cintaColor:'bg-fuchsia-400', borde:'border-fuchsia-400/70 bg-zinc-900',
+      return {icon:F.icon, nombre:F.nombre, armaIcon:F.armaIcon, color:'#d946ef', iconoUnico:iconoPotHTML({armaId:F.arma, armaIcon:F.armaIcon, simbolo:BONUS_DEFS[F.tactico].icon, color:COLOR_TAC[F.tactico] ?? '#d946ef', nivel:4, fusion:true, grande:true}), prueba:s => ({...s, fusionesArma:[...s.fusionesArma, id]}), desc:`${F.armaIcon} + ${BONUS_DEFS[F.tactico].icon} ${BONUS_DEFS[F.tactico].name}: ${F.desc}`, cinta:'FUSIÓN', cintaColor:'bg-fuchsia-400', borde:'border-fuchsia-400/70 bg-zinc-900',
         aplicar:() => { fus.push(id); this.app.progreso.descubrir('fusiones', id); }}; });
     const supers = superDisponibles(this.app, r).slice(0, 1).map(id => { const S = SUPERPOTENCIADORES[id];
-      return {icon:S.icon, nombre:S.nombre, desc:S.desc, color:'#f59e0b', iconoUnico:iconoPotHTML({simbolo:S.icon, color:'#f59e0b', nivel:4, grande:true}), cinta:'SÚPER', borde:'border-amber-400/70 bg-zinc-900', aplicar:() => { sup.push(id); this.app.progreso.descubrir('potenciadores', id); }}; });
+      return {icon:S.icon, nombre:S.nombre, desc:S.desc, color:'#f59e0b', iconoUnico:iconoPotHTML({simbolo:S.icon, color:'#f59e0b', nivel:4, grande:true}), prueba:s => ({...s, supers:[...s.supers, id]}), cinta:'SÚPER', borde:'border-amber-400/70 bg-zinc-900', aplicar:() => { sup.push(id); this.app.progreso.descubrir('potenciadores', id); }}; });
     const ops = [...fusiones.slice(0, 1), ...supers, ...normales].slice(0, 3);
     if (ops.length) ops[0].sugerido = true;
     return ops;
@@ -781,7 +824,7 @@ class BattleScene extends Scene {
       return `<div class="flex items-center gap-2 rounded-xl bg-zinc-900/80 px-2.5 py-1.5 text-xs">${vitrina3D() ? `<span data-i3d="${ICONO_TROPA[t]}" class="inline-block h-6 w-6">${SOLDADOS[t].icon}</span>` : SOLDADOS[t].icon}
         <span class="min-w-0 flex-1"><b>${pf.name}</b> <span class="text-zinc-400">· ${pf.arma}</span></span><span class="text-zinc-400">×${vivos}</span><b class="rounded-full bg-sky-500/15 px-2 text-sky-300">Nv ${r.nivelTipo?.[t] ?? 1}</b></div>`; }).join('')
       : '<p class="text-xs text-zinc-400">Aún no hay soldados en el campo.</p>';
-    const pots = Object.entries(r.potenciadores ?? {}).map(([id, n]) => `<div class="flex items-center gap-2 text-xs"><span>${POTENCIADORES[id].icon}</span><span class="flex-1">${POTENCIADORES[id].nombre}</span>${pips(n)}</div>`).join('')
+    const pots = Object.entries(r.potenciadores ?? {}).map(([id, n]) => `<div class="flex items-center gap-2 text-xs">${iconoPotHTML({armaId:POTENCIADORES[id].arma, armaIcon:POTENCIADORES[id].armaIcon, simbolo:POTENCIADORES[id].icon, color:COLOR_POT[id.split(':').at(-1)], nivel:n})}<span class="flex-1">${POTENCIADORES[id].nombre}</span>${pips(n)}</div>`).join('')
       + (r.supers ?? []).map(id => `<div class="flex items-center gap-2 text-xs"><span>${SUPERPOTENCIADORES[id].icon}</span><b class="flex-1 text-amber-300">${SUPERPOTENCIADORES[id].nombre}</b></div>`).join('');
     const tacs = r.loadout.lista('tactico').map(bn => `<div class="rounded-xl bg-zinc-900/80 p-2"><div class="flex items-center gap-2"><span class="text-lg">${bn.def.icon}</span><b class="flex-1 text-xs">${bn.def.name}</b>${pips(bn.nivel, bn.nivel > 3 ? 4 : 3)}</div><div class="mt-1 flex flex-wrap gap-1">${chipsProps(bn.props)}</div></div>`).join('');
     const plegable = (icono, t, n, cuerpo, abierto = false) => `<details class="group rounded-2xl border border-zinc-800 bg-zinc-950/60" ${abierto ? 'open' : ''}><summary class="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm font-bold">${icono} <span class="flex-1">${t}</span><span class="text-xs font-normal text-zinc-400">${n}</span><span class="text-zinc-500 transition-transform group-open:rotate-90">▸</span></summary><div class="grid gap-1.5 px-3 pb-3">${cuerpo}</div></details>`;
@@ -801,17 +844,13 @@ class BattleScene extends Scene {
       ${plegable('⚡', 'Potenciadores', `${Object.keys(r.potenciadores ?? {}).length + (r.supers ?? []).length}`, pots || '<p class="text-xs text-zinc-400">Aún ninguno: se eligen al final de cada oleada.</p>')}
       ${plegable('🧠', 'Tácticos', `${r.loadout.lista('tactico').length}/${ESPACIOS.tactico}`, tacs || '<p class="text-xs text-zinc-400">Aún ninguno.</p>')}
       <button data-a="seguir" class="${UI.btnP} !min-h-14 text-lg">▶ Continuar</button>
-      <div class="grid grid-cols-2 gap-2"><button data-a="guardar" class="${UI.btn} text-sm">💾 Guardar</button><button data-a="json" class="${UI.btn} text-sm">⬇ Descargar JSON</button></div>
-      <p data-h="guardado" class="min-h-5 text-center text-xs text-emerald-300"></p>
-      ${confirmar ? `<div class="rounded-2xl border border-rose-500/60 bg-rose-950/40 p-3 text-center text-sm"><b>¿Abandonar la partida?</b><p class="text-xs text-rose-200">Se pierde el avance que no hayas guardado.</p>
+      ${confirmar ? `<div class="rounded-2xl border border-rose-500/60 bg-rose-950/40 p-3 text-center text-sm"><b>¿Abandonar la partida?</b><p class="text-xs text-rose-200">Se pierde el avance de esta misión: tendrás que empezarla de nuevo.</p>
           <div class="mt-2 grid grid-cols-2 gap-2"><button data-a="no-abandonar" class="${UI.btn} text-sm">Volver</button><button data-a="menu" class="rounded-2xl bg-rose-600 px-4 py-2 text-sm font-bold text-white">Sí, abandonar</button></div></div>`
         : `<button data-a="abandonar" class="${UI.btn} text-sm text-rose-300">🚪 Abandonar partida</button>`}</div>`,
     e => {
       const pv = e.target.closest('[data-pv]')?.dataset.pv;
       if (pv){ const P = this.app.progreso; P.data.velocidad = +pv; P.guardar(); this.hud(); return this.mostrarPausa(confirmar); }
       if (e.target.closest('[data-a="seguir"]')) this.cerrarCapa();
-      if (e.target.closest('[data-a="guardar"]')){ const ok = new GestorPartidas().guardar(fotoPartida(this)); this.$('guardado').textContent = ok ? '✅ Guardada en 💾 Partidas (sigue desde el inicio de esta oleada).' : '❌ No se pudo guardar.'; }
-      if (e.target.closest('[data-a="json"]')) GestorPartidas.descargar(fotoPartida(this));
       if (e.target.closest('[data-a="abandonar"]')) return this.mostrarPausa(true);
       if (e.target.closest('[data-a="no-abandonar"]')) return this.mostrarPausa(false);
       if (e.target.closest('[data-a="menu"]')) this.fin(false, true);
@@ -843,7 +882,9 @@ class BattleScene extends Scene {
     if (r.oleada === OLEADAS) this.app.ruta.contar('misiones'); }   // 🧪 el laboratorio no cuenta para la Ruta
     if (r.oleada === OLEADAS){ const pts = puntosMision(r.mision); this.app.progreso.ganarPuntos(pts); r.puntosMisiones += pts; const m = r.mision; setTimeout(() => this.aviso(`🏅 ¡Misión ${m} cumplida! +${pts} 🔬`), 2700); }
     if (nuevos.length) setTimeout(() => this.aviso(`📚 Nuevo en el catálogo (${nuevos.length})`), 5300);
-    if (r.oleada < OLEADAS) return this.elegirFinOleada(() => { r.oleada++; this.iniciarOleada(); });   // primero se eligen potenciadores y tácticos
+    const recien = (this.app.progreso.nuevos ?? []).splice(0);           // lo descubierto o usado por primera vez en esta oleada: con su render 3D
+    const conNovedades = f => recien.length ? this.mostrarNovedades(recien, f, 'Continuar ▸') : f();
+    if (r.oleada < OLEADAS) return conNovedades(() => this.elegirFinOleada(() => { r.oleada++; this.iniciarOleada(); }));   // luego se eligen potenciadores y tácticos
     if (r.mundo && r.lab){ this.victoriaTexto = '🧪 Prueba de laboratorio superada.'; return this.fin(true); }
     if (r.mundo) return this.misionMundoCumplida();
     if (r.mision < MISIONES || r.infinito){ r.mision++; r.oleada = 1; r.base.vida = Math.min(r.base.vidaMax, r.base.vida + 25); return this.elegirFinOleada(() => this.pausaMision(r.mision - 1)); }
@@ -860,16 +901,13 @@ class BattleScene extends Scene {
   }
   /** Al terminar cada misión el juego se detiene: seguir o guardar el avance para después. */
   pausaMision(m){
-    const g = new GestorPartidas(); if (!this.run.lab) g.guardar(fotoPartida(this, `${this.run.infinito ? '♾️ ' : ''}Misión ${m} cumplida`));   // guardado automático
     this.abrirCapa(`<div class="m-auto flex w-full max-w-sm flex-col gap-3 text-center"><div class="text-6xl">🏅</div>
       <h2 class="text-2xl font-black">¡Misión ${m} cumplida!</h2>
-      <p class="text-sm text-zinc-400">El avance quedó guardado en 💾 Partidas. ¿Sigues con la misión ${m + 1} o la dejas para después?</p>
-      <button data-a="seguir" class="${UI.btnP} !min-h-14 text-lg">▶ Continuar</button>
-      <button data-a="guardar" class="${UI.btn}">💾 Guardar y salir</button></div>`,
+      <p class="text-sm text-zinc-400">Sigue con la misión ${m + 1}.</p>
+      <button data-a="seguir" class="${UI.btnP} !min-h-14 text-lg">▶ Continuar</button></div>`,
     e => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'seguir'){ this.cerrarCapa(); this.iniciarOleada(); }
-      if (a === 'guardar'){ this.terminado = true; this.app.go(new MenuScene(this.app, '✅ Partida guardada: búscala abajo en «Partidas guardadas».')); }
     });
   }
   fin(victoria, abandono = false){
@@ -905,7 +943,7 @@ class BattleScene extends Scene {
     if (novedades.length) this.mostrarNovedades(novedades, resumen); else resumen();
   }
   /** Una ventana por cada cosa nueva (descubierta, desbloqueada o usada por primera vez) antes del resumen. */
-  mostrarNovedades(lista, despues){
+  mostrarNovedades(lista, despues, textoFin = 'Ver resumen ▸'){
     const CAT = {armas:'Arma', tacticos:'Táctico', enemigos:'Alienígena', soldados:'Soldado', cartas:'Carta', fusiones:'Fusión', potenciadores:'Potenciador'};
     const info = ({cat, id}) => {
       if (cat === 'enemigos'){ const e = INFO_ENEMIGO[id]; return {icon:'👽', name:e?.name ?? id, desc:e?.desc ?? ''}; }
@@ -914,16 +952,33 @@ class BattleScene extends Scene {
       if (cat === 'potenciadores'){ const x = POTENCIADORES[id] ?? SUPERPOTENCIADORES[id]; return {icon:x.icon, name:x.nombre, desc:x.desc}; }
       const d = BONUS_DEFS[id]; return {icon:d?.icon ?? '✨', name:d?.name ?? id, desc:d?.desc ?? ''};
     };
-    let i = 0;
+    // Render 3D de lo nuevo (el mismo de la vitrina del catálogo)
+    const vista3D = ({cat, id}) => {
+      if (cat === 'enemigos') return {kind:'enemigo', id};
+      if (cat === 'soldados') return {kind:'soldado', id};
+      if (cat === 'potenciadores' && POTENCIADORES[id]){ const P = POTENCIADORES[id]; return {kind:'potarma', tipo:P.tipo, arma:P.arma, pot:id, x:P}; }
+      if (cat === 'potenciadores'){ const S = SUPERPOTENCIADORES[id]; return S && {kind:'pot', id, x:S, d:{icon:S.icon}}; }
+      if (cat === 'fusiones' && FUSIONES_ARMA[id]){ const F = FUSIONES_ARMA[id]; return {kind:'pot', id, x:{...F, fusionArma:true}, d:{icon:F.icon}}; }
+      if (cat === 'fusiones' || cat === 'tacticos'){ const d = BONUS_DEFS[id]; return d && {kind:'pot', id, x:{nombre:d.name, icon:d.icon, desc:d.desc}, d:{icon:d.icon}}; }
+      return null;
+    };
+    let i = 0, visor = null, raf = 0;
+    const parar = () => { cancelAnimationFrame(raf); visor?.dispose?.(); visor = null; };
     const paso = () => {
+      parar();
       if (i >= lista.length) return despues();
-      const n = lista[i], x = info(n);
+      const n = lista[i], x = info(n), v = vista3D(n), carta = n.cat === 'cartas' ? Object.values(DOMINIOS).map(d => [d.cartas.get(n.id), d]).find(([c]) => c) : null;
       this.abrirCapa(`<div class="m-auto flex w-full max-w-sm flex-col items-center gap-3 text-center">
         <span class="rounded-full bg-amber-400 px-3 py-0.5 text-xs font-black text-zinc-950">🆕 NUEVO · ${CAT[n.cat] ?? ''} · ${i + 1}/${lista.length}</span>
-        <div class="text-7xl [animation:flotar_2s_ease-in-out_infinite]">${x.icon}</div><h2 class="text-2xl font-black">${x.name}</h2>
+        ${v ? '<canvas data-vnuevo class="block aspect-[120/70] w-full rounded-3xl bg-gradient-to-b from-[#0b1023] to-[#312e81]"></canvas>'
+          : carta ? `<div class="pointer-events-none flex justify-center py-2">${cartaHTML(carta[0], carta[1], {attr:''})}</div>` : `<div class="text-7xl [animation:flotar_2s_ease-in-out_infinite]">${x.icon}</div>`}
+        <h2 class="text-2xl font-black">${x.name}</h2>
         <p class="text-sm text-zinc-300">${x.desc}</p><p class="text-xs text-sky-300">+1 ⚙️ chatarra por descubrirlo · míralo en 📚 Catálogo</p>
-        <button data-a="sig" class="${UI.btnP} w-full">${i < lista.length - 1 ? 'Siguiente ▸' : 'Ver resumen ▸'}</button></div>`,
+        <button data-a="sig" class="${UI.btnP} w-full">${i < lista.length - 1 ? 'Siguiente ▸' : textoFin}</button></div>`,
         e => { if (e.target.closest('[data-a="sig"]')){ i++; paso(); } });
+      const cv = this.$('capa').querySelector('[data-vnuevo]');
+      if (cv){ try { visor = vitrina3D() ? new Vitrina3D(cv, v, true) : new VistaPrevia(cv, v); } catch { try { visor = new VistaPrevia(cv, v); } catch { visor = null; } }
+        const t0 = performance.now(), anim = now => { visor?.dibujar((now - t0) / 1000); raf = requestAnimationFrame(anim); }; if (visor) raf = requestAnimationFrame(anim); }
     };
     paso();
   }

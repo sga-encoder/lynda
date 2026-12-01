@@ -154,7 +154,7 @@ function navegarCartas(raiz, ruta){
 /** Ficha de una categoría (con la misma forma que una carta). */
 function categoriaHTML(k, dom, {attr = `data-cat="${k.id}"`, chica = false, marca = null, etiqueta = ''} = {}){
   const g = GRAD[dom.id] ?? GRAD.nuevo, ayuda = marca === 'mejor' ? 'ring-4 ring-amber-300 animate-pulse' : marca === 'aplica' ? 'ring-2 ring-emerald-300/80' : '';
-  return `<button ${attr} class="relative ${chica ? 'h-[7.5rem] w-[5.4rem]' : 'h-[9.6rem] w-[6.7rem]'} shrink-0 rounded-2xl bg-gradient-to-br ${g} p-[2px] text-left shadow-lg shadow-black/50 touch-manipulation select-none transition-transform active:scale-95 ${ayuda}">
+  return `<button ${attr} class="relative ${chica ? 'h-[7.5rem] w-[5.4rem]' : 'h-[9.6rem] w-[6.05rem]'} shrink-0 rounded-2xl bg-gradient-to-br ${g} p-[2px] text-left shadow-lg shadow-black/50 touch-manipulation select-none transition-transform active:scale-95 ${ayuda}">
     ${etiqueta ? `<span class="absolute -top-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-amber-300 px-1.5 text-[8px] font-black text-zinc-950">${etiqueta}</span>` : ''}
     <span style="background:#0b0f1a;color:#fff" class="absolute -right-1 -top-1 z-10 flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[11px] font-black ring-2 ring-white/40">${k.cartas.length}</span>
     <span class="flex h-full flex-col items-center justify-center gap-1 rounded-[14px] bg-zinc-950/80 p-1.5">
@@ -168,7 +168,7 @@ function cartaHTML(c, dom, {sel = false, attr = `data-carta="${c.id}"`, chica = 
   const tag = attr ? 'button' : 'div';     // sin acción es solo una imagen: un <button> dentro de otro rompe el diseño (catálogo)
   const g = c.free ? GRAD.libre : GRAD[dom.id];
   const ayuda = marca === 'mejor' ? 'ring-4 ring-amber-300 animate-pulse' : marca === 'aplica' ? 'ring-2 ring-emerald-300/80' : '';
-  return `<${tag} ${attr} data-arte class="relative ${chica ? 'h-[7.5rem] w-[5.4rem]' : 'h-[9.6rem] w-[6.7rem]'} shrink-0 rounded-2xl bg-gradient-to-br ${g} p-[2px] text-left shadow-lg shadow-black/50 touch-manipulation select-none transition-transform active:scale-95 ${sel ? '-translate-y-2 ring-2 ring-amber-300' : ayuda}">
+  return `<${tag} ${attr} data-arte class="relative ${chica ? 'h-[7.5rem] w-[5.4rem]' : 'h-[9.6rem] w-[6.05rem]'} shrink-0 rounded-2xl bg-gradient-to-br ${g} p-[2px] text-left shadow-lg shadow-black/50 touch-manipulation select-none transition-transform active:scale-95 ${sel ? '-translate-y-2 ring-2 ring-amber-300' : ayuda}">
     ${marca === 'mejor' ? '<span class="absolute -top-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-amber-300 px-2 text-[9px] font-black text-zinc-950">SIGUIENTE</span>' : ''}
     <span class="flex h-full flex-col rounded-[14px] bg-zinc-950/95 p-1.5">
       <span class="${chica ? 'text-[8px]' : 'text-[9.5px]'} font-black uppercase leading-tight tracking-wide text-white">${c.name}</span>
@@ -180,7 +180,7 @@ function cartaHTML(c, dom, {sel = false, attr = `data-carta="${c.id}"`, chica = 
 }
 function comboHTML(cb, dom){
   const iconos = cb.cartas.map(id => dom.cartas.get(id)?.icon ?? '?').join('<span class="text-zinc-500">›</span>');
-  return `<button data-combo="${cb.id}" data-arte class="relative h-[9.6rem] w-[6.7rem] shrink-0 rounded-2xl bg-gradient-to-br ${GRAD.combo} p-[2px] text-left shadow-lg shadow-black/50 touch-manipulation select-none transition-transform active:scale-95 ">
+  return `<button data-combo="${cb.id}" data-arte class="relative h-[9.6rem] w-[6.05rem] shrink-0 rounded-2xl bg-gradient-to-br ${GRAD.combo} p-[2px] text-left shadow-lg shadow-black/50 touch-manipulation select-none transition-transform active:scale-95 ">
     <span class="flex h-full flex-col rounded-[14px] bg-zinc-950/95 p-1.5">
       <span class="text-[9.5px] font-black uppercase leading-tight tracking-wide text-amber-500">🔗 ${cb.nombre}</span>
       ${vitrina3D() ? (Emblemas.vigilar(), `<canvas data-emblema="🔗" data-color="${COLOR_AREA.combo}" aria-hidden="true" class="mx-auto block h-12 w-12"></canvas>`) : ''}
@@ -221,7 +221,7 @@ class BattleScene extends Scene {
           <div data-h="msg" class="min-h-9 py-1 text-center text-sm"></div>
         </div>
         <div data-h="quiz" class="hidden px-3 pb-2"></div>
-        <div data-h="mano" class="flex min-h-[10.5rem] gap-2 overflow-x-auto px-3 pb-2 pt-4 [scrollbar-width:none]"></div>
+        <div data-h="mano" class="flex min-h-[10.5rem] gap-1.5 overflow-x-auto px-2 pb-2 pt-4 [scrollbar-width:none] [&>*:first-child]:ml-auto [&>*:last-child]:mr-auto"></div>
         <div data-h="libre" class="absolute inset-0 z-10 hidden"></div>
       </div>
       <nav data-h="tabsj" class="grid shrink-0 grid-cols-3 gap-1.5 border-t border-zinc-800 bg-zinc-950 px-3 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))]" aria-label="Herramientas para resolver">
@@ -391,7 +391,7 @@ class BattleScene extends Scene {
     const txt = this.$('tabsj').querySelector('[data-tabtxt="props"]'); if (txt) txt.textContent = ruta.length ? '◀ Propiedades' : 'Propiedades';   // pista: tocarla vuelve
     const aplica = this.ayuda >= 2 ? this.dom.aplicables(this.raiz) : null, mejor = this.ayuda >= 3 ? this.dom.mejorJugada(this.raiz) : null;
     const marcaDe = cs => cs.includes(mejor?.carta) ? 'mejor' : aplica && cs.some(c => this.dom.cartas.get(c.id) === c && aplica.has(c.id)) ? 'aplica' : null;
-    if (nodo.hijos){ this.$('mano').innerHTML = nodo.hijos.map(k => categoriaHTML(k, k.dom, {marca:marcaDe(k.cartas), etiqueta:k.area && k.dom === this.dom && nodo.hijos.length > 1 ? '📝 PROBLEMA' : ''})).join(''); return; }
+    if (nodo.hijos){ this.$('mano').innerHTML = nodo.hijos.map(k => categoriaHTML(k, k.dom, {marca:marcaDe(k.cartas)})).join(''); return; }
     this.$('mano').innerHTML = nodo.cartas.map(c => cartaHTML(c, nodo.dom, {sel:this.carta === c, marca: mejor?.carta === c ? 'mejor' : nodo.dom === this.dom && aplica?.has(c.id) ? 'aplica' : null})).join('');
   }
   mostrarPista(){
@@ -487,7 +487,7 @@ class BattleScene extends Scene {
     else { this.aplicar(nueva, {carta:c}); if (this.resuelto || this.terminado || this.dom.resuelto(this.raiz)) return (this.seme = null); }
     if (c.targets(this.raiz).length){ const antes = parcial ? '' : this.$('msg').innerHTML + ' · '; this.seme = {c, sel:null}; this.carta = c; this.dibujarSemejantes();
       return this.mensaje(antes + '🧲 ¡Bien! Sigue juntando: aún quedan términos semejantes.', 'emerald'); }
-    this.terminarSemejantes(); this.dibujarProblema(); this.dibujarMano(); this.seguirCombo();
+    this.terminarSemejantes(); this.navJ = []; this.dibujarProblema(); this.dibujarMano(); this.seguirCombo();
   }
   /** Arrastrar dentro de la expresión: se suelta un término encima de otro. */
   arrastreSemejantes(){
@@ -624,6 +624,7 @@ class BattleScene extends Scene {
       antes:this.dom.tex(this.raiz), despues:this.dom.tex(nueva), avance, ok:this.dom.resuelto(nueva)});
     if (r.proceso.length > 400) r.proceso.shift();
     const segundos = (performance.now() - this.tPaso) / 1000;
+    if (!this.seme) this.navJ = [];                                     // tras usar una carta, el menú vuelve al principio
     this.raiz = nueva; this.dist = d; this.pasos++; this.historial.add(k); this.tPaso = performance.now(); this.carta = null; this.quiz = null; this.pistaMostrada = false;
     r.tPasos = (r.tPasos ?? 0) + segundos; r.nPasos = (r.nPasos ?? 0) + 1;
     if (avance > 0){
